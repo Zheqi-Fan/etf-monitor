@@ -484,25 +484,41 @@ def build_rate_series(rates, hk):
 
 
 def build_corr(series, study):
-    """两个层面的相关性：事件层面（干净）与水平层面（伪相关，用于提醒）。"""
+    """三个层面的相关性。
+
+    level       每只指数各自最长样本（不可横向比较，只留作参考）
+    level_common 三者都有数据的重叠窗口（可比的那一组，页面主用）
+    事件层面     决议后首日涨跌 vs 本次利率调整方向的秩相关
+    """
     corr = {}
     if series:
+        ds, ffr = series.get("dates") or [], series.get("ffr") or []
         for key in ("hs300", "hsi", "hstech"):
-            a = series.get("ffr") or []
             b = series.get(key) or []
-            pair = [(x, y) for x, y in zip(a, b) if x is not None and y is not None]
+            pair = [(x, y) for x, y in zip(ffr, b) if x is not None and y is not None]
             corr.setdefault("level", {})[key] = {
                 "r": _pearson([p[0] for p in pair], [p[1] for p in pair]),
                 "n": len(pair),
             }
 
+        # 三者同时有值的窗口：水平值相关在长趋势上极度依赖起止点，
+        # 不拉到同一窗口，沪深300 / 恒指 / 恒科 的排序会整个翻转
+        idx = [i for i in range(len(ds))
+               if all((series.get(k) or [None] * len(ds))[i] is not None
+                      for k in ("hs300", "hsi", "hstech"))]
+        if len(idx) >= 30:
+            lc = {"start": ds[idx[0]], "end": ds[idx[-1]], "n": len(idx)}
+            for key in ("hs300", "hsi", "hstech"):
+                lc[key] = _pearson([ffr[i] for i in idx],
+                                   [series[key][i] for i in idx])
+            corr["level_common"] = lc
+
+    FIELD = {"hs300": "hs300_pct", "hsi": "HSI", "hstech": "HSTECH"}
     groups = [
         ("hike", "加息", lambda c: c > 0),
         ("hold", "不变", lambda c: c == 0),
         ("cut", "降息", lambda c: c < 0),
     ]
-    # event_study 的列名：沪深300 用 hs300_pct，港股沿用腾讯的 HSI / HSTECH
-    FIELD = {"hs300": "hs300_pct", "hsi": "HSI", "hstech": "HSTECH"}
     ev = {"groups": []}
     for key, label, cond in groups:
         rows = [r for r in study if cond(r.get("us_change_bp") or 0)]
@@ -522,6 +538,55 @@ def build_corr(series, study):
     ev["spearman"] = sp
     corr["event"] = ev
     return corr
+
+
+def build_cycles(rates, series):
+    """把连续同向的利率调整合并成周期，算每个周期里两地指数的累计涨跌。
+
+    这是检验「成长股对利率更敏感」最直接的方式：不看相关系数，只看
+    一个完整加息周期里谁跌得多。
+    """
+    if not series or not series.get("dates"):
+        return []
+    runs, cur = [], None
+    for x in rates:
+        c = x.get("change") or 0
+        if not c:
+            continue
+        sign = 1 if c > 0 else -1
+        if cur and cur["sign"] == sign:
+            cur["end"] = x["date"]
+            cur["bp"] += c
+        else:
+            if cur:
+                runs.append(cur)
+            cur = {"sign": sign, "start": x["date"], "end": x["date"], "bp": c}
+    if cur:
+        runs.append(cur)
+
+    ds = series["dates"]
+
+    def value_at(key, target):
+        seq = series.get(key) or []
+        hit = None
+        for i, d in enumerate(ds):
+            if d <= target and seq[i] is not None:
+                hit = seq[i]
+        return hit
+
+    out = []
+    for c in runs:
+        if c["start"] < ds[0] or abs(c["bp"]) < 50:
+            continue            # 指数覆盖不到的、或幅度太小的周期不要
+        row = {
+            "label": ("加息" if c["sign"] > 0 else "降息") + "周期",
+            "start": c["start"], "end": c["end"], "bp": c["bp"],
+        }
+        for key in ("hs300", "hsi", "hstech"):
+            a, b = value_at(key, c["start"]), value_at(key, c["end"])
+            row[key] = round((b / a - 1) * 100, 1) if a and b else None
+        out.append(row)
+    return out
 
 
 def main():
@@ -593,6 +658,7 @@ def main():
         if built_series:
             series = built_series
             corr = build_corr(series, study)
+            corr["cycles"] = build_cycles(rates, series)
     except Exception as e:
         print(f"利率序列计算失败（保留旧结果）：{str(e)[:120]}")
 

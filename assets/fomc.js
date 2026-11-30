@@ -235,7 +235,11 @@
       marker: { color: s.color },
       hovertemplate: '%{y:+.2f}%<extra>' + s.name + '</extra>'
     })), {
-      margin: { l: 46, r: 12, t: 34, b: 28 },
+      title: {
+        text: '决议后首个交易日的平均涨跌 · 按本次美国利率动作分组',
+        font: { size: 11, color: '#69707f' }, x: 0, xanchor: 'left', y: 0.98
+      },
+      margin: { l: 46, r: 12, t: 52, b: 28 },
       paper_bgcolor: '#fff', plot_bgcolor: '#fff',
       font: { family: '-apple-system,PingFang SC,sans-serif', size: 11, color: '#69707f' },
       barmode: 'group',
@@ -253,38 +257,48 @@
 
   const ct = $('#corrText');
   if (ct && C) {
-    const lv = (C.level || {});
+    const lv = C.level || {};
+    const lc = C.level_common || {};
     const sp = (C.event && C.event.spearman) || {};
-    const n = k => (lv[k] || {}).n;
-    const r = k => {
-      const v = (lv[k] || {}).r;
-      return v === null || v === undefined ? '—' : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(2);
-    };
-    const rho = k => {
-      const v = (sp[k] || {}).rho;
-      return v === null || v === undefined ? '—' : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(2);
-    };
+    const cyc = C.cycles || [];
+    const fmt = v => (v === null || v === undefined) ? '—' : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(2);
+    const pct = v => (v === null || v === undefined) ? '—'
+      : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + '%';
+    const cls = v => v === null || v === undefined ? '' : (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+
     ct.innerHTML = `
-      <h3>相关性：两个层面，结论相反</h3>
+      <h3>相关性：三个层面，结论并不一致</h3>
       <div class="corr-metrics">
-        <div><label>水平相关<br><span>周频点位，n=${n('hs300') || '—'}</span></label>
-          <div class="row"><em>沪深300</em><b>${r('hs300')}</b></div>
-          <div class="row"><em>恒生指数</em><b>${r('hsi')}</b></div>
-          <div class="row"><em>恒生科技</em><b>${r('hstech')}</b></div>
+        <div><label>水平相关<br><span>同窗口 ${lc.start ? lc.start.slice(0, 7) : ''} 起，n=${lc.n || '—'}</span></label>
+          <div class="row"><em>沪深300</em><b>${fmt(lc.hs300)}</b></div>
+          <div class="row"><em>恒生指数</em><b>${fmt(lc.hsi)}</b></div>
+          <div class="row"><em>恒生科技</em><b>${fmt(lc.hstech)}</b></div>
         </div>
         <div><label>事件相关<br><span>决议后首日 vs 本次变动，n=${(sp.hs300 || {}).n || '—'}</span></label>
-          <div class="row"><em>沪深300</em><b>${rho('hs300')}</b></div>
-          <div class="row"><em>恒生指数</em><b>${rho('hsi')}</b></div>
-          <div class="row"><em>恒生科技</em><b>${rho('hstech')}</b></div>
+          <div class="row"><em>沪深300</em><b>${fmt((sp.hs300 || {}).rho)}</b></div>
+          <div class="row"><em>恒生指数</em><b>${fmt((sp.hsi || {}).rho)}</b></div>
+          <div class="row"><em>恒生科技</em><b>${fmt((sp.hstech || {}).rho)}</b></div>
         </div>
       </div>
+      ${cyc.length ? `<table class="corr-cycles">
+        <thead><tr><th>完整利率周期</th><th>幅度</th><th>沪深300</th><th>恒生</th><th>恒科</th></tr></thead>
+        <tbody>${cyc.map(c => `<tr>
+          <td>${c.label}<span>${c.start.slice(0, 7)} ~ ${c.end.slice(0, 7)}</span></td>
+          <td class="mono">${(c.bp > 0 ? '+' : '−') + Math.abs(c.bp)} bp</td>
+          <td class="num ${cls(c.hs300)}">${pct(c.hs300)}</td>
+          <td class="num ${cls(c.hsi)}">${pct(c.hsi)}</td>
+          <td class="num ${cls(c.hstech)}">${pct(c.hstech)}</td>
+        </tr>`).join('')}</tbody>
+      </table>` : ''}
       <ul class="corr-notes">
-        <li><b>水平相关不小，但不能当因果。</b>利率与指数都是慢变量，负相关来自「加息周期 → 估值压缩」这个大背景，
-            不是某天涨跌的原因。恒科系数最负，说明它对美元流动性最敏感。</li>
-        <li><b>决议当天几乎没有效应。</b>首日涨跌与本次调整方向的秩相关接近零，加息 / 不变 / 降息三组的均值差也不到 0.5 个百分点——
-            因为结果早被市场预期消化。</li>
-        <li><b>所以怎么看这个页：</b>FOMC 影响的是折现率的长期中枢，不是日内驱动。要判断国家队有没有进场，
-            仍然回到看板上的份额与超额放量。</li>
+        <li><b>水平相关不能排序。</b>拉到同一窗口后最负的是<b>沪深300</b>（${fmt(lc.hs300)}），
+            跟各自最长样本下的结果（${fmt((lv.hs300 || {}).r)} / ${fmt((lv.hsi || {}).r)} / ${fmt((lv.hstech || {}).r)}）排序都不一样。
+            两条都是慢变量，换起止点就换结论，只能当背景。</li>
+        <li><b>决议当天几乎没有效应。</b>首日涨跌与本次调整方向的秩相关接近零，加息/不变/降息三组均值差不到 0.5 个百分点——
+            结果早被预期消化。</li>
+        <li><b>周期长度才是能说的那层。</b>降息周期里恒科弹性最大（${pct((cyc.filter(c => c.bp < 0 && c.hstech != null).pop() || {}).hstech)}），
+            但加息周期里它跌得最少（${pct((cyc.find(c => c.bp > 0) || {}).hstech)}）——因为那一轮它由监管与国内基本面主导。
+            方向不对称，且各只有一轮样本，别外推。</li>
       </ul>`;
   }
 })();
