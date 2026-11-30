@@ -120,7 +120,11 @@
         ${td(r.HSTECH, 2)}
         <td class="num ${cls(r.pool_flow)}">${r.pool_flow === null || r.pool_flow === undefined
           ? '—' : num(r.pool_flow, 1) + ' 亿'}</td>
-        <td class="mono" style="font-size:11px">${r.trade_date_a || '—'} / ${r.trade_date_hk || '—'}</td>
+        <td class="mono" style="font-size:11px">${r.trade_date_a || '—'} / ${r.trade_date_hk || '—'}${
+          (r.lag_a > 3 || r.lag_hk > 3)
+            ? '<span class="lagmark" title="决议日到首个交易日间隔 '
+              + Math.max(r.lag_a || 0, r.lag_hk || 0) + ' 个自然日（跨长假），首日涨跌已掺入其他消息">跨长假</span>'
+            : ''}</td>
       </tr>`;
     });
     evTb.innerHTML = rows.length ? rows.join('')
@@ -274,7 +278,7 @@
           <div class="row"><em>恒生指数</em><b>${fmt(lc.hsi)}</b></div>
           <div class="row"><em>恒生科技</em><b>${fmt(lc.hstech)}</b></div>
         </div>
-        <div><label>事件相关<br><span>决议后首日 vs 本次变动，n=${(sp.hs300 || {}).n || '—'}</span></label>
+        <div><label>事件相关<br><span>决议后首日 vs 本次变动，n=${(sp.hs300 || {}).n || '—'}~${(sp.hsi || {}).n || '—'}</span></label>
           <div class="row"><em>沪深300</em><b>${fmt((sp.hs300 || {}).rho)}</b></div>
           <div class="row"><em>恒生指数</em><b>${fmt((sp.hsi || {}).rho)}</b></div>
           <div class="row"><em>恒生科技</em><b>${fmt((sp.hstech || {}).rho)}</b></div>
@@ -296,6 +300,12 @@
             两条都是慢变量，换起止点就换结论，只能当背景。</li>
         <li><b>决议当天几乎没有效应。</b>首日涨跌与本次调整方向的秩相关接近零，加息/不变/降息三组均值差不到 0.5 个百分点——
             结果早被预期消化。</li>
+        <li><b>首日怎么算。</b>决议公告在北京时间 <b>02:00（夏令时）/ 03:00（冬令时）</b>，
+            早于港股 09:30 与 A 股 09:30 开盘，所以取<b>决议日之后的第一个交易日</b>——
+            隔夜跳空与全天走势都算在内，不会用到公告前的价格，也不会退到第三天。
+            48 场里 45 场就是次日；${(C.event.excluded || []).length
+              ? C.event.excluded.join('、') + ' 跨长假（间隔超过 ' + C.event.lag_max + ' 个自然日），首日已掺入其他消息，统计时剔除'
+              : '无跨长假样本'}。</li>
         <li><b>周期长度才是能说的那层。</b>降息周期里恒科弹性最大（${pct((cyc.filter(c => c.bp < 0 && c.hstech != null).pop() || {}).hstech)}），
             但加息周期里它跌得最少（${pct((cyc.find(c => c.bp > 0) || {}).hstech)}）——因为那一轮它由监管与国内基本面主导。
             方向不对称，且各只有一轮样本，别外推。</li>

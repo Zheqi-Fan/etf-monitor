@@ -625,3 +625,11 @@ html,body{overflow-x:hidden}
 .corr-cycles th:first-child,.corr-cycles td:first-child{text-align:left}
 .corr-cycles td:first-child span{display:block;font-size:9.5px;color:var(--faint);font-family:var(--mono)}
 .corr-cycles tr:last-child td{border-bottom:0}
+
+/* ---------- FOMC：跨长假样本标记 ---------- */
+.lagmark{
+  display:inline-block;margin-left:5px;padding:0 4px;border-radius:4px;
+  font-family:-apple-system,PingFang SC,sans-serif;font-size:9px;font-weight:600;
+  letter-spacing:.02em;vertical-align:1px;cursor:help;
+  background:#fffbdc;border:1px solid #e6d98a;color:#8a6f08;
+}

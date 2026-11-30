@@ -308,6 +308,7 @@ def build_event_study(meetings, rates, hk, lpr):
             continue  # 决议日之后还没有 A 股数据
 
         row = {"date": dec, "trade_date_a": days[i]}
+        row["lag_a"] = (date.fromisoformat(days[i]) - date.fromisoformat(dec)).days
 
         prev = hs[i - 1] if i > 0 else None
         row["hs300_pct"] = round((hs[i] / prev - 1) * 100, 2) if prev and hs[i] else None
@@ -323,6 +324,7 @@ def build_event_study(meetings, rates, hk, lpr):
             row[code] = round((closes[seq[j]] / closes[seq[j - 1]] - 1) * 100, 2)
             if code == "HSI":
                 row["trade_date_hk"] = seq[j]
+                row["lag_hk"] = (date.fromisoformat(seq[j]) - date.fromisoformat(dec)).days
 
         # 美国：这次会议是否调整了目标区间；没有调整就沿用上一次的水平
         rr = rate_dates.get(dec)
@@ -519,13 +521,25 @@ def build_corr(series, study):
         ("hold", "不变", lambda c: c == 0),
         ("cut", "降息", lambda c: c < 0),
     ]
-    ev = {"groups": []}
+    # 决议公告在北京时间 02:00（夏令时）/ 03:00（冬令时），早于 A 股与港股开盘，
+    # 所以正确的反应日是「决议日之后的第一个交易日」，48 场里 46 场落在 1~3 个自然日内。
+    # 剩下 2 场跨长假（2024-05-01 劳动节、2025-01-29 春节），首日已经掺了别的消息，
+    # 不能当纯 FOMC 反应，统计时剔除；表里仍照常显示，另加标记。
+    LAG_MAX = 3
+
+    def clean(rows, field):
+        return [r for r in rows if (r.get(field) or 0) <= LAG_MAX]
+
+    ev = {"groups": [], "lag_max": LAG_MAX,
+          "excluded": [r["date"] for r in study
+                       if (r.get("lag_a") or 0) > LAG_MAX or (r.get("lag_hk") or 0) > LAG_MAX]}
     for key, label, cond in groups:
         rows = [r for r in study if cond(r.get("us_change_bp") or 0)]
         g = {"key": key, "label": label, "n": len(rows)}
         for idx in ("hs300", "hsi", "hstech"):
             field = FIELD[idx]
-            vals = [r[field] for r in rows if r.get(field) is not None]
+            lagfield = "lag_a" if idx == "hs300" else "lag_hk"
+            vals = [r[field] for r in clean(rows, lagfield) if r.get(field) is not None]
             g[idx] = round(sum(vals) / len(vals), 2) if vals else None
             g[idx + "_win"] = round(100 * sum(1 for v in vals if v > 0) / len(vals)) if vals else None
         ev["groups"].append(g)
@@ -533,7 +547,9 @@ def build_corr(series, study):
     sp = {}
     for idx in ("hs300", "hsi", "hstech"):
         field = FIELD[idx]
-        pair = [(r.get("us_change_bp") or 0, r[field]) for r in study if r.get(field) is not None]
+        lagfield = "lag_a" if idx == "hs300" else "lag_hk"
+        pair = [(r.get("us_change_bp") or 0, r[field])
+                for r in clean(study, lagfield) if r.get(field) is not None]
         sp[idx] = {"rho": _spearman([p[0] for p in pair], [p[1] for p in pair]), "n": len(pair)}
     ev["spearman"] = sp
     corr["event"] = ev
