@@ -232,29 +232,47 @@
       { key: 'hsi', name: '恒生指数', color: '#5a6072' },
       { key: 'hstech', name: '恒生科技', color: GREEN }
     ];
-    Plotly.newPlot(barEl, series.map(s => ({
-      x: g.map(x => x.label + ' (n=' + x.n + ')'),
-      y: g.map(x => x[s.key]),
-      type: 'bar', name: s.name,
-      marker: { color: s.color },
-      hovertemplate: '%{y:+.2f}%<extra>' + s.name + '</extra>'
-    })), {
+    const cats = g.map(x => x.label + ' (n=' + x.n + ')');
+    const rgba = (hex, a) => {
+      const n = parseInt(hex.slice(1), 16);
+      return 'rgba(' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(',') + ',' + a + ')';
+    };
+    // 用箱线图而不是均值柱：样本只有 6~30 场，均值被个别离群值带偏，
+    // 而中位数和四分位能说明「方向到底稳不稳」，这才是这批数据真正的信息量
+    Plotly.newPlot(barEl, series.map(sr => {
+      const xs = [], ys = [];
+      g.forEach((gr, i) => ((gr.samples || {})[sr.key] || []).forEach(v => {
+        xs.push(cats[i]); ys.push(v);
+      }));
+      return {
+        type: 'box', name: sr.name, x: xs, y: ys,
+        boxpoints: 'all', jitter: 0.45, pointpos: 0,
+        marker: { size: 3.5, opacity: 0.55, color: sr.color },
+        line: { width: 1.2, color: sr.color },
+        fillcolor: rgba(sr.color, 0.09),
+        boxmean: true,
+        whiskerwidth: 0.45,
+        hovertemplate: '%{y:+.2f}%<extra>' + sr.name + '</extra>'
+      };
+    }), {
       title: {
-        text: '决议后首个交易日的平均涨跌 · 按本次美国利率动作分组',
+        text: '决议后首个交易日的涨跌分布（箱＝四分位，虚线＝均值，点＝单场）',
         font: { size: 11, color: '#69707f' }, x: 0, xanchor: 'left', y: 0.98
       },
-      margin: { l: 46, r: 12, t: 52, b: 28 },
+      margin: { l: 46, r: 12, t: 56, b: 30 },
       paper_bgcolor: '#fff', plot_bgcolor: '#fff',
       font: { family: '-apple-system,PingFang SC,sans-serif', size: 11, color: '#69707f' },
-      barmode: 'group',
-      bargap: 0.35, bargroupgap: 0.12,
+      boxmode: 'group', boxgap: 0.32, boxgroupgap: 0.16,
       showlegend: true,
-      legend: { orientation: 'h', x: 0, y: 1.12, xanchor: 'left', yanchor: 'bottom', font: { size: 10 } },
+      legend: { orientation: 'h', x: 0, y: 1.13, xanchor: 'left', yanchor: 'bottom', font: { size: 10 } },
       hoverlabel: HOVER,
-      xaxis: { tickfont: { size: 10 }, showgrid: false, zeroline: false },
+      xaxis: {
+        type: 'category', categoryorder: 'array', categoryarray: cats,
+        tickfont: { size: 10 }, showgrid: false, zeroline: false
+      },
       yaxis: {
-        gridcolor: '#eef0f3', zeroline: true, zerolinecolor: '#d7dae3',
-        ticksuffix: '%', tickfont: { size: 10 }, nticks: 5
+        gridcolor: '#eef0f3', zeroline: true, zerolinecolor: '#c9cdd8',
+        ticksuffix: '%', tickfont: { size: 10 }, nticks: 6
       }
     }, { responsive: true, displayModeBar: false, displaylogo: false });
   }
@@ -298,8 +316,10 @@
         <li><b>水平相关不能排序。</b>拉到同一窗口后最负的是<b>沪深300</b>（${fmt(lc.hs300)}），
             跟各自最长样本下的结果（${fmt((lv.hs300 || {}).r)} / ${fmt((lv.hsi || {}).r)} / ${fmt((lv.hstech || {}).r)}）排序都不一样。
             两条都是慢变量，换起止点就换结论，只能当背景。</li>
-        <li><b>决议当天几乎没有效应。</b>首日涨跌与本次调整方向的秩相关接近零，加息/不变/降息三组均值差不到 0.5 个百分点——
-            结果早被预期消化。</li>
+        <li><b>决议当天几乎没有效应，但均值会骗人。</b>首日涨跌与本次调整方向的秩相关接近零。
+            看分布更清楚：加息组恒科<b>均值 +0.38%、中位数却是 −0.06%</b>，差别全来自少数几场大涨；
+            降息组中位数 −0.66%、胜率只有 17%，是典型的「买预期卖事实」。
+            <b>均值和个别峰值都不稳，判断要看中位数与四分位</b>——这也是这张图画箱线图而不是柱子的原因。</li>
         <li><b>首日怎么算。</b>决议公告在北京时间 <b>02:00（夏令时）/ 03:00（冬令时）</b>，
             早于港股 09:30 与 A 股 09:30 开盘，所以取<b>决议日之后的第一个交易日</b>——
             隔夜跳空与全天走势都算在内，不会用到公告前的价格，也不会退到第三天。

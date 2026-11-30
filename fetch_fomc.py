@@ -542,6 +542,9 @@ def build_corr(series, study):
             vals = [r[field] for r in clean(rows, lagfield) if r.get(field) is not None]
             g[idx] = round(sum(vals) / len(vals), 2) if vals else None
             g[idx + "_win"] = round(100 * sum(1 for v in vals if v > 0) / len(vals)) if vals else None
+            sv = sorted(vals)
+            g.setdefault("median", {})[idx] = round(sv[len(sv) // 2], 2) if sv else None
+            g.setdefault("samples", {})[idx] = [round(v, 2) for v in vals]
         ev["groups"].append(g)
 
     sp = {}
