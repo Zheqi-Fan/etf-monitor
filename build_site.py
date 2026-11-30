@@ -40,6 +40,7 @@ OPTIONAL = [
     ("data/fomc_data.js", "data/fomc_data.js"),
     ("data/econ_data.js", "data/econ_data.js"),
     ("data/hk_data.js", "data/hk_data.js"),
+    ("data/intraday_data.js", "data/intraday_data.js"),
 ]
 ASSET_RE = re.compile(r'((?:src|href)=")((?:assets|data)/[^"?]+\.(?:js|css))(")')
 

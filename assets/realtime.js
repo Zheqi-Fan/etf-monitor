@@ -1,15 +1,31 @@
-/* ETF 资金流监测 · 盘中实时面板
+/* ETF 资金流监测 · 盘中「申购压力」面板
+ *
+ * 先说边界：ETF 份额只有每日盘后的申赎清单才有，**没有任何实时源**。
+ * 所以「实时国家队净申购」这种东西不存在，任何号称实时的都是估算。
+ *
+ * 这里做的是能在盘中估的代理 —— 核心池 ETF 相对沪深300 的「超额放量」：
+ *   放量倍数 = 今日某时刻累计成交额 / 过去 20 日同一时刻的累计成交额均值
+ *   超额放量 = 核心池放量倍数 − 沪深300 放量倍数
+ * 用「同一时刻」而不是「全日均值」，是因为成交额是 U 型分布，直接除全日均值
+ * 会永远得到「缩量」。基准由 fetch_intraday.py 每日写入 data/intraday_data.js。
+ *
+ * 校准（2026-09-29 ~ 11-27，29 个交易日，14:30 时点）：
+ *   超额放量 < 0      → 当日净申购均值  +76 亿
+ *   0.0 ~ 0.3        →              +202 亿
+ *   0.3 ~ 0.6        →              +314 亿
+ *   0.6 ~ 1.0        →              +413 亿
+ *   > 1.0            →              +600 亿
+ *   相关系数 r = +0.62；只放量看大盘 r 仅 +0.19，所以是 ETF 特有的信号。
+ * 样本只有 29 天、且处在一轮上行行情里，档位是粗刻度不是精算。
  *
  * 数据源：腾讯行情 qt.gtimg.cn（实测 Access-Control-Allow-Origin: *，响应 GBK）
  *   一次请求拿全 10 只核心 ETF + 沪深300，约 7 KB
- *   字段：[1]名称 [2]代码 [3]现价 [4]昨收 [31]涨跌额 [32]涨跌幅
- *         [37]成交额(万元) [78]IOPV(实时估算净值) [81]昨日净值
- *
- * 重要边界：ETF 份额只有每日盘后的申赎清单才有，**没有任何实时源**。
- * 所以这里能实时的是「价格 / IOPV / 溢价 / 成交额」，不含份额与净申购。
+ *   [3]现价 [4]昨收 [6]成交量(手) [30]时间戳 [32]涨跌幅 [37]成交额(万元)
+ *   [78]IOPV(盘中估算净值) [81]昨日净值
  */
 (function () {
   const D = window.DASHBOARD_DATA;
+  const B = window.INTRADAY_BASE;
   const panel = document.getElementById('rtPanel');
   if (!panel || !D || !D.etfs) return;
 
@@ -20,18 +36,14 @@
   const API = 'https://qt.gtimg.cn/q=';
   const IDX = 'sh000300';
   const TICK_MS = 60000;
-  const W_MA20 = (function () {
-    // 核心池 20 日平均单日 ETF 成交额（亿元），作为盘中进度基准
-    const arr = (D.total.etf_turnover || []).filter(v => v != null).slice(-20);
-    return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
-  })();
+  const CK_MIN = [600, 630, 660, 690, 810, 840, 870, 900];   // 10:00 … 15:00
+  const OPEN_MIN = 570, LUNCH_FROM = 690, LUNCH_TO = 810, CLOSE_MIN = 900;
 
-  const RED = '#c7000b', GREEN = '#0d7a63', BLUE = '#000066';
-  const chartText = { color: '#69707f', fontSize: 11, fontFamily: '-apple-system,PingFang SC,sans-serif' };
+  const RED = '#c7000b', GREEN = '#0d7a63', BLUE = '#000066', GOLD = '#a8890a';
+  const dayFmt = s => s ? `${s.slice(4, 6)}-${s.slice(6, 8)}` : '';
 
   /* ---------------- 交易时段（北京时间） ---------------- */
   function nowBJ() {
-    // 用 UTC 偏移直接构造，避免依赖访客本地时区
     const t = new Date();
     return new Date(t.getTime() + (t.getTimezoneOffset() + 480) * 60000);
   }
@@ -48,6 +60,24 @@
   }
   const SESSION_TXT = { open: '交易中', pre: '集合竞价', break: '午间休市', closing: '已收盘', closed: '非交易时段' };
 
+  /* ---------------- 基准插值 ---------------- */
+  /** 把当前时刻映射到 20 日基准上的同一进度。午休归到 11:30，开盘前为 0。 */
+  function baselineAt(arr, mins) {
+    if (!arr || !arr.length) return null;
+    if (mins <= OPEN_MIN) return 0;
+    if (mins >= CLOSE_MIN) return arr[arr.length - 1];
+    const t = mins > LUNCH_FROM && mins < LUNCH_TO ? LUNCH_FROM : mins;
+    let prevT = OPEN_MIN, prevV = 0;
+    for (let i = 0; i < CK_MIN.length; i++) {
+      if (t <= CK_MIN[i]) {
+        const w = (t - prevT) / (CK_MIN[i] - prevT);
+        return prevV + (arr[i] - prevV) * w;
+      }
+      prevT = CK_MIN[i]; prevV = arr[i];
+    }
+    return arr[arr.length - 1];
+  }
+
   /* ---------------- 取数 ---------------- */
   function listUrl() {
     const q = CORE.map(e => (e.ex === 'SH' ? 'sh' : 'sz') + e.code);
@@ -57,9 +87,7 @@
   async function fetchQuotes() {
     const res = await fetch(listUrl(), { cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    const buf = await res.arrayBuffer();
-    // 腾讯这个接口是 GBK，中文名称必须按 GBK 解
-    const text = new TextDecoder('gbk').decode(buf);
+    const text = new TextDecoder('gbk').decode(await res.arrayBuffer());
     const out = {};
     const re = /v_(\w+)="([^"]*)"/g;
     let m;
@@ -72,14 +100,28 @@
     return Number.isFinite(f) ? f : null;
   };
 
-  /* ---------------- 状态 ---------------- */
-  const hist = [];            // 会话内累积的加权溢价 { t, v }
+  /* ---------------- 档位 ---------------- */
+  // 阈值来自 method.html 里那张校准表（29 个交易日，14:30 时点）
+  const TIERS = [
+    { max: 0,    txt: '未见超额承接', note: '历史上这类日子当日净申购均值 +76 亿', c: GREEN },
+    { max: 0.3,  txt: '略有超额',     note: '历史上均值 +202 亿，方向偏多但幅度难判', c: GOLD },
+    { max: 0.6,  txt: '明显超额',     note: '历史上均值 +314 亿', c: RED },
+    { max: 1e9,  txt: '强超额',       note: '历史上均值 +413~600 亿，是最像大额申购的形态', c: RED }
+  ];
+  function tierOf(x) {
+    if (x == null) return null;
+    return TIERS.find(t => x < t.max) || TIERS[TIERS.length - 1];
+  }
+
+  /* ---------------- 渲染 ---------------- */
+  const hist = [];            // 会话内累积 { t, prem, excess }
   let last = null;
 
   function render(quotes) {
     const stamp = (quotes[IDX] && quotes[IDX][30]) || '';
     const day = stamp.slice(0, 8);
     const hhmm = stamp.slice(8, 12);
+    const mins = hhmm ? (+hhmm.slice(0, 2)) * 60 + (+hhmm.slice(2)) : 0;
     const today = (() => {
       const d = nowBJ();
       return String(d.getFullYear()) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
@@ -94,43 +136,76 @@
       const price = num(f[3]);
       const iopv = num(f[78]);
       const nav = num(f[81]);
-      const amt = num(f[37]);          // 万元
+      const amt = num(f[37]);                      // 万元
       const prem = (price && iopv) ? (price / iopv - 1) * 10000 : null;
       const w = e.aum_last || 0;
       if (prem != null && w > 0) { pSum += prem * w; wSum += w; }
-      if (amt != null) amtSum += amt / 1e4;   // 万元 → 亿元
-      rows.push({ code: e.code, name: e.name, price: price, chg: num(f[32]),
-                  iopv: iopv, nav: nav, prem: prem, amt: amt == null ? null : amt / 1e4 });
+      const amtYi = amt == null ? null : amt / 1e4;   // 万元 → 亿元
+      if (amtYi != null) amtSum += amtYi;
+      const base = B ? baselineAt((B.by_code || {})[e.code], mins) : null;
+      rows.push({
+        code: e.code, name: e.name, prem: prem, amt: amtYi,
+        pulse: (base > 0 && amtYi != null) ? amtYi / base : null
+      });
     }
     if (!rows.length) return;
 
     const wPrem = wSum > 0 ? pSum / wSum : null;
     const idx = quotes[IDX] || [];
 
+    /* --- 放量倍数 --- */
+    let etfPulse = null, idxPulse = null, excess = null;
+    if (B) {
+      const bPool = baselineAt(B.pool, mins);
+      if (bPool > 0 && amtSum > 0) etfPulse = amtSum / bPool;
+      const idxVol = num(idx[6]);                    // 成交量(手)
+      const bIdx = baselineAt(B.index, mins);
+      if (bIdx > 0 && idxVol > 0) idxPulse = idxVol / bIdx;
+      if (etfPulse != null && idxPulse != null) excess = etfPulse - idxPulse;
+    }
+    const tier = tierOf(excess);
+
     /* --- 徽章与时间 --- */
     const st = sessionState();
+    const live = (st === 'open' || st === 'pre' || st === 'closing') && tradeDay;
     const badge = $('#rtBadge');
-    const live = st === 'open' || st === 'pre' || st === 'closing';
     badge.textContent = tradeDay ? SESSION_TXT[st] : '休市 · 显示最近一个交易日';
-    badge.className = 'rt-badge' + (live && tradeDay ? ' on' : '');
+    badge.className = 'rt-badge' + (live ? ' on' : '');
     $('#rtTime').textContent = tradeDay
       ? `${hhmm.slice(0, 2)}:${hhmm.slice(2)} 更新 · 每 60 秒`
-      : (stamp ? `最后数据 ${stamp.slice(4, 6)}-${stamp.slice(6, 8)} ${hhmm.slice(0, 2)}:${hhmm.slice(2)}` : '—');
+      : (stamp ? `最后数据 ${dayFmt(day)} ${hhmm.slice(0, 2)}:${hhmm.slice(2)}` : '—');
 
-    /* --- 顶部条 --- */
-    const idxChg = num(idx[32]);
+    /* --- 主结论 --- */
+    const verd = $('#rtVerdict');
+    if (verd) {
+      const preOpen = mins <= OPEN_MIN;
+      verd.innerHTML = excess == null ? `<div class="rt-v-empty">${
+        preOpen ? '开盘后开始计算盘中档位' : '基准数据缺失，只看明细'}</div>` : `
+        <div class="rt-v-main">
+          <label>盘中超额放量 <span class="rt-v-q">推断</span></label>
+          <div class="rt-v-num" style="color:${tier.c}">${excess > 0 ? '+' : '−'}${Math.abs(excess).toFixed(2)}<em>×</em></div>
+          <div class="rt-v-tag" style="color:${tier.c}">${tier.txt}</div>
+          <div class="rt-v-note">${tier.note}</div>
+        </div>
+        <div class="rt-v-scale">
+          ${TIERS.map((t, i) => `<span class="${t === tier ? 'on' : ''}" style="--c:${t.c}">${['&lt;0', '0~0.3', '0.3~0.6', '≥0.6'][i]}</span>`).join('')}
+        </div>
+        <div class="rt-v-fine">份额盘后才公布，这里给的是压力方向与档位，<b>不是申购金额</b>。</div>`;
+    }
+
+    /* --- 指标条 --- */
     const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
     const cls = v => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+    const bPool = B ? baselineAt(B.pool, mins) : null;
     $('#rtStrip').innerHTML = [
-      { k: '沪深300', v: num(idx[3]) == null ? '—' : num(idx[3]).toFixed(2),
-        sub: idxChg == null ? '' : sg(idxChg) + '%', c: idxChg > 0 ? RED : GREEN },
+      { k: '核心池 ETF 放量', v: etfPulse == null ? '—' : etfPulse.toFixed(2) + '×',
+        sub: bPool ? `累计 ${amtSum.toFixed(0)} 亿 / 基准 ${bPool.toFixed(0)} 亿` : '基准缺失',
+        c: etfPulse == null ? BLUE : (etfPulse > 1.2 ? RED : etfPulse < 0.8 ? GREEN : BLUE) },
+      { k: '沪深300 放量', v: idxPulse == null ? '—' : idxPulse.toFixed(2) + '×',
+        sub: '同一时刻对比过去 20 日', c: BLUE },
       { k: '核心池加权实时溢价', v: wPrem == null ? '—' : (wPrem > 0 ? '+' : '') + wPrem.toFixed(0) + ' bp',
         sub: '按昨日规模加权', c: wPrem > 0 ? RED : GREEN },
-      { k: '核心池 ETF 成交额', v: amtSum.toFixed(0) + ' 亿',
-        // 盘中是部分时段，不能直接跟"全天均值"算百分比（成交额是 U 型分布）
-        sub: (W_MA20 ? `20日均单日 ${W_MA20.toFixed(0)} 亿 · 截至 ${hhmm.slice(0, 2)}:${hhmm.slice(2)}` : '—'),
-        c: BLUE },
-      { k: '实时溢价为正的只数', v: rows.filter(r => r.prem > 0).length + ' / ' + rows.length,
+      { k: '溢价为正的只数', v: rows.filter(r => r.prem > 0).length + ' / ' + rows.length,
         sub: '越高说明买盘越集中', c: GOLD_OF(rows) }
     ].map(x => `
       <div class="rt-cell">
@@ -145,59 +220,75 @@
       tb.innerHTML = rows.map(r => `<tr>
         <td class="mono">${r.code}</td>
         <td>${r.name}</td>
-        <td class="num">${r.price == null ? '—' : r.price.toFixed(3)}</td>
-        <td class="num ${cls(r.chg)}">${r.chg == null ? '—' : sg(r.chg) + '%'}</td>
-        <td class="num">${r.iopv == null ? '—' : r.iopv.toFixed(4)}</td>
-        <td class="num ${cls(r.prem)}">${r.prem == null ? '—' : (r.prem > 0 ? '+' : '') + r.prem.toFixed(0)}</td>
         <td class="num">${r.amt == null ? '—' : r.amt.toFixed(1)}</td>
+        <td class="num ${r.pulse == null ? '' : (r.pulse > 1.2 ? 'pos' : r.pulse < 0.8 ? 'neg' : '')}">${r.pulse == null ? '—' : r.pulse.toFixed(2) + '×'}</td>
+        <td class="num ${cls(r.prem)}">${r.prem == null ? '—' : (r.prem > 0 ? '+' : '') + r.prem.toFixed(0)}</td>
       </tr>`).join('');
     }
 
-    /* --- 溢价曲线（会话累积） --- */
-    if (wPrem != null && tradeDay) {
+    /* --- 会话累积曲线 --- */
+    if (tradeDay && (excess != null || wPrem != null)) {
       const t = hhmm.slice(0, 2) + ':' + hhmm.slice(2);
-      if (!hist.length || hist[hist.length - 1].t !== t) hist.push({ t: t, v: +wPrem.toFixed(1) });
+      if (!hist.length || hist[hist.length - 1].t !== t) {
+        hist.push({ t: t, prem: wPrem == null ? null : +wPrem.toFixed(1),
+                    excess: excess == null ? null : +excess.toFixed(2) });
+      }
       if (hist.length > 400) hist.shift();
     }
-    drawPremium();
+    drawChart();
 
-    last = { wPrem: wPrem, rows: rows, day: day, hhmm: hhmm };
+    last = { wPrem: wPrem, excess: excess, day: day, hhmm: hhmm };
   }
 
   function GOLD_OF(rows) {
     const n = rows.filter(r => r.prem > 0).length;
-    return n >= rows.length * 0.7 ? RED : (n <= rows.length * 0.3 ? GREEN : '#a8890a');
+    return n >= rows.length * 0.7 ? RED : (n <= rows.length * 0.3 ? GREEN : GOLD);
   }
 
-  /* ---------------- 溢价曲线 ---------------- */
-  let rtChart = null;
-  function drawPremium() {
+  /* ---------------- 会话曲线：溢价 + 超额放量 ---------------- */
+  let chartEl = null;
+  function drawChart() {
     const el = $('#chartRtPremium');
     if (!el || !window.Plotly) return;
     if (hist.length < 2) {
-      if (!rtChart) el.innerHTML = '<p style="padding:28px 8px;color:#878e9d;font-size:12px">'
-        + '溢价曲线从本页打开后开始累积（每 60 秒一个点），再等一会儿就有点了。</p>';
+      if (!chartEl) el.innerHTML = '<p style="padding:28px 8px;color:#878e9d;font-size:12px">'
+        + '曲线从本页打开后开始累积（每 60 秒一个点）。历史形态请用上面的 T-1 图，'
+        + '这里的用途是「今天这条走成什么样」。</p>';
       return;
     }
-    if (!rtChart) { el.innerHTML = ''; rtChart = el; }
-    const xs = hist.map(h => h.t), ys = hist.map(h => h.v);
-    const absMax = Math.max(10, ...ys.map(Math.abs));
-    Plotly.react(el, [{
-      x: xs, y: ys, type: 'scatter', mode: 'lines', name: '加权溢价',
-      line: { color: BLUE, width: 1.8 },
-      fill: 'tozeroy', fillcolor: 'rgba(0,0,102,.10)',
-      hovertemplate: '%{y:+.0f} bp<extra></extra>'
-    }], {
-      margin: { l: 52, r: 14, t: 12, b: 30 },
+    if (!chartEl) { el.innerHTML = ''; chartEl = el; }
+    const xs = hist.map(h => h.t);
+    const ex = hist.map(h => h.excess);
+    const pr = hist.map(h => h.prem);
+    const exMax = Math.max(0.4, ...ex.filter(v => v != null).map(Math.abs)) * 1.15;
+    const prMax = Math.max(20, ...pr.filter(v => v != null).map(Math.abs)) * 1.15;
+
+    const traces = [{
+      x: xs, y: ex, type: 'bar', name: '超额放量',
+      marker: { color: ex.map(v => (v == null ? 'rgba(0,0,102,.25)' : v >= 0.6 ? 'rgba(199,0,11,.55)' : v > 0 ? 'rgba(199,0,11,.28)' : 'rgba(13,122,99,.28)')) },
+      yaxis: 'y2',
+      hovertemplate: '%{y:+.2f}×<extra>超额放量</extra>'
+    }, {
+      x: xs, y: pr, type: 'scatter', mode: 'lines', name: '加权溢价',
+      line: { color: BLUE, width: 1.8 }, connectgaps: true,
+      hovertemplate: '%{y:+.0f} bp<extra>溢价</extra>'
+    }];
+
+    Plotly.react(el, traces, {
+      margin: { l: 52, r: 52, t: 12, b: 30 },
       paper_bgcolor: '#fff', plot_bgcolor: '#fff',
       font: { family: '-apple-system,PingFang SC,sans-serif', size: 11, color: '#69707f' },
-      showlegend: false,
+      showlegend: true,
+      legend: { orientation: 'h', x: 0, xanchor: 'left', y: 1.1, yanchor: 'bottom', font: { size: 10 } },
       hovermode: 'x unified',
       hoverlabel: { bgcolor: 'rgba(0,0,45,.95)', bordercolor: 'rgba(0,0,45,.95)',
         font: { color: '#e9ecf5', size: 11, family: 'monospace' } },
       xaxis: { type: 'category', showgrid: false, tickfont: { size: 10 }, nticks: 6 },
-      yaxis: { range: [-absMax, absMax], gridcolor: '#eef0f3', zeroline: true,
-        zerolinecolor: '#d7dae3', ticksuffix: ' bp', tickfont: { size: 10 }, nticks: 5 }
+      yaxis: { range: [-prMax, prMax], gridcolor: '#eef0f3', zeroline: true, zerolinecolor: '#d7dae3',
+        ticksuffix: ' bp', tickfont: { size: 10 }, nticks: 5, title: { text: '', font: { size: 10 } } },
+      yaxis2: { range: [-exMax, exMax], overlaying: 'y', side: 'right', showgrid: false,
+        zeroline: true, zerolinecolor: '#e2e5ec', ticksuffix: '×', tickfont: { size: 10 }, nticks: 5 },
+      bargap: 0.35
     }, { responsive: true, displayModeBar: false, displaylogo: false });
   }
 

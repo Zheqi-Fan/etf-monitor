@@ -144,6 +144,14 @@ def _hk_stale(days):
     return (time.time() - os.path.getmtime(path)) > days * 86400
 
 
+def _intraday_stale(days):
+    """data/intraday_data.json 是否超过 days 天没更新（盘中放量基准，每个交易日都该刷）。"""
+    path = os.path.join(ROOT, "data", "intraday_data.json")
+    if not os.path.exists(path):
+        return True
+    return (time.time() - os.path.getmtime(path)) > days * 86400
+
+
 def _fomc_stale(days):
     path = os.path.join(ROOT, "data", "fomc_data.json")
     if not os.path.exists(path):
@@ -230,6 +238,14 @@ def main():
             log.flush()
             rh = _run([sys.executable, "fetch_hk.py"], 300, log)
             log.write(f"HK {'ok' if rh is not None and rh.returncode == 0 else 'failed'}\n")
+            log.flush()
+
+        # 盘中放量基准：20 日同时刻成交额均值，每个交易日都要重算
+        if rc == 0 and _intraday_stale(1):
+            log.write("\n--- fetch_intraday ---\n")
+            log.flush()
+            ri = _run([sys.executable, "fetch_intraday.py"], 420, log)
+            log.write(f"INTRADAY {'ok' if ri is not None and ri.returncode == 0 else 'failed'}\n")
             log.flush()
 
         # 先把本次结果落盘，再构建发布：这样失败信息也能上线被人看到

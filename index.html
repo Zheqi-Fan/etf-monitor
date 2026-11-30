@@ -131,32 +131,37 @@
   <section class="panel rt-panel" id="rtPanel" hidden>
     <div class="panel-head">
       <div>
-        <h2>盘中实时 <span class="rt-badge" id="rtBadge">连接中</span></h2>
+        <h2>盘中申购压力 <span class="rt-badge" id="rtBadge">连接中</span></h2>
         <p class="desc">
-          盘中每 60 秒刷新，数据来自腾讯行情。<b>份额与净申购只有 T+1 的申赎清单才有，无法实时</b>——
-          所以这里只有价格、IOPV 与溢价，用来观察盘中买盘强度，不改变上面那套 T-1 口径。
+          份额只有盘后的申赎清单才公布，<b>盘中不存在真实的净申购数字</b>。这里给的是能在盘中估的代理：
+          核心池 ETF 相对沪深300 的 <b>超额放量</b>——今天这一刻的成交额，比过去 20 日同一时刻多多少，
+          再减掉大盘自己的放量。每一格都能在盘后拿真实份额回头验证。
         </p>
       </div>
       <div class="rt-meta"><span id="rtTime">—</span></div>
     </div>
+    <div class="rt-verdict" id="rtVerdict"></div>
     <div class="rt-strip" id="rtStrip"></div>
-    <div id="chartRtPremium" class="chart short" role="img" aria-label="核心池加权实时溢价曲线"></div>
+    <div id="chartRtPremium" class="chart short" role="img" aria-label="盘中超额放量与加权溢价曲线"></div>
     <p class="chart-note"><i style="background:rgba(0,0,102,.18)"></i>
-      溢价 = 现价 / IOPV − 1，按 <b>昨日规模</b>加权，与上面历史溢价的加权方式一致。
-      盘中溢价持续走高说明买盘强于套利供给，但<b>不能反推净申购金额</b>：份额要等盘后才知道。
+      <b>放量倍数</b>＝今日某时刻累计成交额 ÷ 过去 20 日同一时刻累计成交额均值（成交额是 U 型分布，
+      必须跟同一时刻比，否则永远显示「缩量」）。<b>超额放量</b>＝核心池放量 − 沪深300 放量，
+      剔掉大盘整体的冷热，剩下的才是 ETF 特有的需求。柱＝超额放量（右轴），线＝加权溢价（左轴）。
     </p>
     <div class="table-wrap">
       <table id="rtTable">
         <thead><tr>
-          <th>代码</th><th>名称</th><th>现价</th><th>涨跌幅</th>
-          <th>IOPV</th><th>溢价<br><span class="th-sub">bp</span></th><th>成交额<br><span class="th-sub">亿元</span></th>
+          <th>代码</th><th>名称</th>
+          <th>今日成交额<br><span class="th-sub">亿元</span></th>
+          <th>相对自身基准<br><span class="th-sub">同时刻倍数</span></th>
+          <th>溢价<br><span class="th-sub">bp</span></th>
         </tr></thead>
         <tbody></tbody>
       </table>
     </div>
     <div class="tbl-foot">
-      <span>IOPV 为交易所实时估算净值，与盘后公布的官方净值会略有差异。</span>
-      <span>数据源：腾讯行情 qt.gtimg.cn · 非交易所官方推送</span>
+      <span>溢价 = 现价 / IOPV − 1，按昨日规模加权；IOPV 是盘中估算净值，与官方净值略有差异。</span>
+      <span>数据源：腾讯行情 qt.gtimg.cn · 基准：fetch_intraday.py 每日更新的 20 日同时刻均值</span>
     </div>
   </section>
 
@@ -346,6 +351,7 @@
 <script src="assets/echarts.min.js"></script>
 <script src="assets/plotly-basic.min.js"></script>
 <script src="data/dashboard_data.js"></script>
+<script src="data/intraday_data.js"></script>
 <script src="data/status.js"></script>
 <script src="assets/app.js"></script>
 <script src="assets/realtime.js"></script>

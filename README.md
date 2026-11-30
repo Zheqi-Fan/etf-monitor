@@ -67,6 +67,8 @@
 | 基金单位净值 | 新浪财经 | **校验**：与 Tushare 净值比对 |
 | 指数行情 / 全市场成交额 | 东方财富 `push2his` | 指数备源、全市场成交额 |
 | 重要财经快讯 | 新浪财经 7×24 | **事件线索**，见下 |
+| 盘中成交额 / IOPV / 现价 | 腾讯行情 `qt.gtimg.cn` | **盘中代理**：算超额放量与实时溢价，不改 T-1 口径 |
+| 30 分钟 K 线（放量基准） | 腾讯 `ifzq.gtimg.cn` | **盘中代理**：算 20 日「同一时刻」累计成交额均值 |
 
 ### 交叉校验
 
@@ -255,6 +257,8 @@ fetch_fomc.py           FOMC 日历 + 目标利率 + 决议后事件研究（含
 fetch_econ.py           核心经济数据日历（官方日程 + BEA 官方 + ForexFactory 预期/前值）
 econ_schedule.py        人工维护的 BLS / Census 官方发布日程（BLS、Census 对本网络 403，无法运行时抓）
 fetch_hk.py             港股指数 + 南向资金 → data/hk_data.js、hk.csv
+fetch_intraday.py       30 分钟 K 线 → 20 日同时刻成交额基准 → data/intraday_data.js（盘中放量面板用）
+assets/realtime.js      盘中申购压力面板（超额放量 + 实时溢价，60 秒轮询）
 run_update.py           定时任务入口：抓数 → 构建 → 提交 → 推送
 build_site.py           生成 dist/（Pages / Netlify 用）
 .env                    本机 token 与发布配置（已 gitignore）
