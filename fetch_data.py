@@ -365,6 +365,54 @@ def build_raw(force=False):
         print(f"   {icode} {meta['name']}: {len(df)}")
 
 
+_COLS = ["date", "shares_yi", "shares_adj", "d_shares_yi", "nav", "close", "amount",
+         "scale_yi", "flow_yi", "premium_bps", "split_flag"]
+
+
+def _finish(df):
+    """收尾：算流量、识别份额拆分/合并，并给图表一条连续的份额序列。
+
+    份额合并(如 2:1)或拆分会让 Δ份额 产生上千亿的伪流量，也会让份额曲线出现断崖。
+    判定：份额单日变动 >40%，同时 规模基本不变、净值反向同比例变动。
+    处理：
+      1) 事件当日的 Δ份额 与流量置 0 —— 那天没有真实申赎
+      2) 另给一条折算到当前口径的 shares_adj，供份额曲线使用（复权，不是原始份数）
+    净值与价格保持原始值：它们是事实数据，且流量用的是原始口径。
+    """
+    df = df.dropna(subset=["shares_yi", "nav"]).sort_values("date").reset_index(drop=True)
+    df = df[df["date"] >= config.START_DATE].copy()
+    df["scale_yi"] = df["shares_yi"] * df["nav"]
+
+    sh = df["shares_yi"].to_numpy(dtype=float)
+    nv = df["nav"].to_numpy(dtype=float)
+    adj = sh.copy()
+    flag = [False] * len(sh)
+    for k in range(1, len(sh)):
+        if not (sh[k - 1] > 0 and sh[k] > 0 and nv[k - 1] > 0 and nv[k] > 0):
+            continue
+        r = sh[k] / sh[k - 1]
+        if abs(r - 1) <= 0.40:
+            continue
+        if abs((sh[k] * nv[k]) / (sh[k - 1] * nv[k - 1]) - 1) > 0.05:
+            continue                      # 规模变了 → 是真申赎，不是折算
+        if abs((nv[k] / nv[k - 1]) * r - 1) > 0.05:
+            continue                      # 净值没有反向同比例变动 → 不像折算
+        flag[k] = True
+        adj[:k] *= r                      # 把事件前的份额折算到事件后的口径
+
+    df["shares_adj"] = adj
+    df["split_flag"] = flag
+    df["flow_yi"] = df["shares_yi"].diff() * df["nav"]
+    df["d_shares_yi"] = df["shares_yi"].diff()
+    df.loc[df["split_flag"], ["flow_yi", "d_shares_yi"]] = 0.0
+    df["premium_bps"] = (df["close"] / df["nav"] - 1) * 10000
+    n = int(df["split_flag"].sum())
+    if n:
+        days = ",".join(df.loc[df["split_flag"], "date"].tolist())
+        print(f"   [split] {df['date'].iloc[-1]} {n} 起份额折算已修正: {days}")
+    return df[_COLS]
+
+
 def load_series(e):
     """返回单只 ETF 的日频 DataFrame: date, shares_yi, nav, close, scale_yi, flow_yi"""
     code, ex = e["code"], e["ex"]
@@ -375,14 +423,9 @@ def load_series(e):
     if use_ts and len(ts_share) > 100 and len(ts_daily) > 100:
         df = ts_share.merge(ts_daily[["date", "close", "amount"]], on="date", how="left")
         df["shares_yi"] = df["shares_wan"] / 10000.0
-        df["scale_yi"] = df["shares_yi"] * df["nav"]
-        df = df.dropna(subset=["shares_yi", "nav"]).sort_values("date").reset_index(drop=True)
-        df = df[df["date"] >= config.START_DATE].copy()
-        df["flow_yi"] = df["shares_yi"].diff() * df["nav"]
-        df["d_shares_yi"] = df["shares_yi"].diff()
-        df["premium_bps"] = (df["close"] / df["nav"] - 1) * 10000
-        df["split_flag"] = (df["d_shares_yi"] / df["shares_yi"].shift(1)).abs() > 0.40
-        return df[["date", "shares_yi", "d_shares_yi", "nav", "close", "amount", "scale_yi", "flow_yi", "premium_bps", "split_flag"]]
+        df["close"] = df["close"].astype(float)
+        df["amount"] = df["amount"].astype(float)
+        return _finish(df)
 
     nav = read_cache(f"nav_{code}", ["date", "nav"])
     k = read_cache(f"k_{code}", ["date", "close", "amount", "pct"])
@@ -393,15 +436,7 @@ def load_series(e):
     raw["shares_yi"] = raw["shares_wan"] / 10000.0
     df = raw.merge(nav, on="date", how="left").merge(k[["date", "close", "amount"]], on="date", how="left")
     df["nav"] = df["nav"].ffill(limit=3)
-    df["scale_yi"] = df["shares_yi"] * df["nav"]
-    df = df.dropna(subset=["shares_yi", "nav"]).sort_values("date").reset_index(drop=True)
-    df = df[df["date"] >= config.START_DATE].copy()
-    df["flow_yi"] = df["shares_yi"].diff() * df["nav"]
-    df["d_shares_yi"] = df["shares_yi"].diff()
-    df["premium_bps"] = (df["close"] / df["nav"] - 1) * 10000
-    # 拆分/异常跳变标记：份额单日变动 >40% 视为疑似拆分或数据异常
-    df["split_flag"] = (df["d_shares_yi"] / df["shares_yi"].shift(1)).abs() > 0.40
-    return df[["date", "shares_yi", "d_shares_yi", "nav", "close", "amount", "scale_yi", "flow_yi", "premium_bps", "split_flag"]]
+    return _finish(df)
 
 
 def compute():
@@ -444,7 +479,10 @@ def compute():
     total_shares = pd.Series(index=cal, dtype=float)
     for e in core:
         df = align(etf_frames[e["code"]])
-        total_shares = total_shares.add(df["shares_yi"], fill_value=0)
+        # 份额是存量：某天没抓到数据应当顺延，而不是从合计里剔除。
+        # 之前缺 2 只（如科创50 双雄）会让总份额凭空掉 25%，图上就是一个假断崖。
+        # 同时用复权序列，避免份额合并被读成"大额赎回"。
+        total_shares = total_shares.add(df["shares_adj"].ffill(), fill_value=0)
     total_shares = total_shares.where(valid)
 
     cum = total_flow.fillna(0).cumsum()
@@ -513,7 +551,7 @@ def compute():
         d = {
             "code": e["code"], "name": e["name"], "ex": e["ex"], "family": e["family"],
             "tier": e["tier"], "index": e["index"],
-            "shares": [r(x, 4) for x in df["shares_yi"]],
+            "shares": [r(x, 4) for x in df["shares_adj"]],
             "dshares": [r(x, 4) for x in df["d_shares_yi"]],
             "nav": [r(x, 4) for x in df["nav"]],
             "close": [r(x, 3) for x in df["close"]],

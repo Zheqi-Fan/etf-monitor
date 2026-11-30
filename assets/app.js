@@ -432,6 +432,31 @@
     plPlot('shares', $('#chartShares'), traces, lay);
   }
 
+  /* ---------------- 规模变动拆解：申购 vs 净值 ---------------- */
+  // 规模 = 份额 × 净值，所以规模变化 = 申购贡献 + 净值涨跌贡献。
+  // 这是恒等式：净值项直接用「规模变化 − 申购」得出，不引入任何假设。
+  (function renderScaleSplit() {
+    const el = $('#scaleSplit');
+    if (!el) return;
+    const aum = D.total.aum, fl = D.total.flow, n = aum.length;
+    function win(w) {
+      const i0 = Math.max(0, n - 1 - w), i1 = n - 1;
+      let f = 0;
+      for (let i = i0 + 1; i <= i1; i++) if (fl[i] != null) f += fl[i];
+      const da = aum[i1] - aum[i0];
+      return { f: f, nav: da - f, da: da };
+    }
+    const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '')
+      + Math.abs(v).toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+    const pc = (a, b) => !b ? '—' : Math.round(Math.abs(a / b) * 100) + '%';
+    const d1 = win(1), d20 = win(20);
+    el.innerHTML =
+      `最新一日规模 <b>${sg(d1.da)} 亿</b> ＝ 申购 <b>${sg(d1.f)} 亿</b> ＋ 净值 <b>${sg(d1.nav)} 亿</b>` +
+      `（净值占 ${pc(d1.nav, d1.da)}）｜近 20 日规模 <b>${sg(d20.da)} 亿</b> ＝ 申购 <b>${sg(d20.f)} 亿</b>` +
+      ` ＋ 净值 <b>${sg(d20.nav)} 亿</b>（申购占 ${pc(d20.f, d20.da)}）。` +
+      `规模上涨不等于有人申购，必须拆开看。`;
+  })();
+
   /* ---------------- 托底强度 ---------------- */
   function rollSum(arr, n) {
     const out = new Array(arr.length).fill(null);
