@@ -78,8 +78,9 @@
           1 年期 LPR，括号内为<b>与上一次 FOMC 相比</b>的变动——两边口径对齐，可以横向比较谁在宽松。
         </p>
       </div>
+      <div class="rt-meta"><span>滚轮滑动查看</span></div>
     </div>
-    <div class="table-wrap">
+    <div class="table-wrap table-scroll">
       <table id="fomcEvent">
         <thead><tr>
           <th>决议日</th>
@@ -98,6 +99,39 @@
     <div class="tbl-foot">
       <span>沪深300 与核心池净申购取自本页行情；恒生指数 / 恒生科技取腾讯财经日线（腾讯科技 2020-07-27 起有数据）。</span>
       <span>数据源：Federal Reserve · Tushare shibor_lpr · 腾讯财经</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>联邦基金利率与两地股市 <span id="fomcSeriesRange">—</span></h2>
+        <p class="desc">
+          周频对齐。<b>左轴</b>是指数点位，<b>右轴</b>是联邦基金目标区间中点（阶跃线：只在决议日跳变）。
+          三张图各自独立缩放，顶部按钮或底部滑块都能改区间。
+        </p>
+      </div>
+    </div>
+    <div id="chartRateA" class="chart mid" role="img" aria-label="沪深300 与联邦基金目标利率走势"></div>
+    <p class="chart-note"><i style="background:#000066"></i>
+      <b>A 股：</b>沪深300 与利率在长周期上明显反向——加息段估值压缩、降息段估值修复；
+      但这是<b>慢变量</b>的对应关系，不构成短期的因果关系。
+    </p>
+    <div class="grid-2 equal fomc-hk">
+      <div id="chartRateHSI" class="chart mid" role="img" aria-label="恒生指数与联邦基金目标利率走势"></div>
+      <div id="chartRateHSTECH" class="chart mid" role="img" aria-label="恒生科技与联邦基金目标利率走势"></div>
+    </div>
+    <p class="chart-note"><i style="background:#0d7a63"></i>
+      <b>港股：</b>恒生科技对利率的敏感度明显高于恒生指数——港股分母端受美元流动性影响更直接，成长股权重也更高，
+      所以同样的利率变化在恒科上被放大。
+    </p>
+    <div class="corr-block">
+      <div id="chartEventBar" class="chart short" role="img" aria-label="决议后首日平均涨跌按美国利率动作分组"></div>
+      <div class="corr-text" id="corrText"></div>
+    </div>
+    <div class="tbl-foot">
+      <span>相关性只是同期统计，不做预测；样本内检验，未经样本外验证。</span>
+      <span>数据源：Federal Reserve · Tushare index_daily · 腾讯财经 港股日线</span>
     </div>
   </section>
 
@@ -129,6 +163,7 @@
 </main>
 
 </div>
+<script src="assets/plotly-basic.min.js"></script>
 <script src="data/fomc_data.js"></script>
 <script src="assets/fomc.js"></script>
 </body>

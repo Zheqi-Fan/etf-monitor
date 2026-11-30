@@ -16,6 +16,7 @@ Python 侧能直接读 data/daily.csv，比在浏览器里拼 DASHBOARD_DATA 更
 """
 import csv
 import json
+import math
 import os
 import re
 import sys
@@ -357,6 +358,172 @@ def build_event_study(meetings, rates, hk, lpr):
     return out
 
 
+# ---------------- 利率与两地股市：走势序列 + 相关性 ----------------
+HK_CSV = os.path.join(DATA, "hk.csv")
+
+
+def _load_hk_csv():
+    """data/hk.csv（fetch_hk.py 产出，已向前翻页）→ {code: {date: close}}。
+
+    比 fetch_hk_index() 的 2000 根上限更全：恒指 2017-01 起，恒生科技 2020-07 起。
+    """
+    if not os.path.exists(HK_CSV):
+        return {}
+    out = {}
+    with open(HK_CSV, encoding="utf-8-sig") as f:
+        for row in csv.DictReader(f):
+            d = (row.get("日期") or "").strip()
+            if not d:
+                continue
+            for code, col in (("HSI", "恒生指数"), ("HSTECH", "恒生科技")):
+                v = _f(row.get(col))
+                if v is not None:
+                    out.setdefault(code, {})[d] = v
+    return out
+
+
+def _ffr_mid(level):
+    """目标区间 → 中点利率。'3.75-4.00' → 3.875，'0-0.25' → 0.125，'1.00' → 1.0。"""
+    parts = [_f(p) for p in str(level).replace("%", "").split("-") if p.strip()]
+    vals = [v for v in parts if v is not None]
+    return round(sum(vals) / len(vals), 3) if vals else None
+
+
+def _ffill_map(dates, values):
+    """把稀疏 {date: value} 摊到给定日期序列上（向前填充）。"""
+    src = sorted((d, v) for d, v in values.items() if v is not None)
+    out, k = [], 0
+    last = None
+    for d in dates:
+        while k < len(src) and src[k][0] <= d:
+            last = src[k][1]
+            k += 1
+        out.append(last)
+    return out
+
+
+def _weekly_last(dates):
+    """每个自然周取最后一个有数据的交易日，避免周末/节假日的锯齿。"""
+    seen, out = {}, []
+    for d in sorted(set(dates)):
+        iso = date.fromisoformat(d).isocalendar()
+        seen[(iso[0], iso[1])] = d
+    for key in sorted(seen):
+        out.append(seen[key])
+    return out
+
+
+def _rank(xs):
+    """平均秩（处理并列）。"""
+    order = sorted(range(len(xs)), key=lambda i: xs[i])
+    r = [0.0] * len(xs)
+    i = 0
+    while i < len(order):
+        j = i
+        while j + 1 < len(order) and xs[order[j + 1]] == xs[order[i]]:
+            j += 1
+        avg = (i + j) / 2 + 1
+        for k in range(i, j + 1):
+            r[order[k]] = avg
+        i = j + 1
+    return r
+
+
+def _pearson(a, b):
+    n = len(a)
+    if n < 3:
+        return None
+    ma, mb = sum(a) / n, sum(b) / n
+    num = sum((x - ma) * (y - mb) for x, y in zip(a, b))
+    da = math.sqrt(sum((x - ma) ** 2 for x in a))
+    db = math.sqrt(sum((y - mb) ** 2 for y in b))
+    return round(num / (da * db), 3) if da and db else None
+
+
+def _spearman(a, b):
+    return _pearson(_rank(a), _rank(b))
+
+
+def build_rate_series(rates, hk):
+    """周频对齐的「联邦基金目标利率中点 + 沪深300 + 恒生 + 恒生科技」。
+
+    利率是阶跃函数，指数是连续序列，两者只能按同一时间轴对齐后各画一条轴；
+    周频是分辨率与体积的折中（9 年约 470 点，几十 KB）。
+    """
+    hs_dates, hs, _ = _load_daily()
+    if not hs_dates:
+        return None
+
+    # 港股优先用 hk.csv（向前翻过页、更长）；没有就退回本次抓取的 2000 根
+    hk_full = _load_hk_csv()
+    for code, _, _ in HK_SYMBOLS:
+        if hk_full.get(code):
+            hk.setdefault(code, {}).update(hk_full[code])
+
+    hs_map = {d: v for d, v in zip(hs_dates, hs) if v is not None}
+    all_dates = set(hs_map)
+    for code, _, _ in HK_SYMBOLS:
+        all_dates |= set((hk.get(code) or {}).keys())
+    weeks = _weekly_last(all_dates)
+    if not weeks:
+        return None
+
+    ffr_points = {r["date"]: _ffr_mid(r["level"]) for r in rates if _ffr_mid(r["level"]) is not None}
+    ffr = _ffill_map(weeks, ffr_points)
+
+    out = {
+        "dates": weeks,
+        "ffr": ffr,
+        "hs300": [round(v, 2) if v is not None else None for v in _ffill_map(weeks, hs_map)],
+    }
+    for code, _, _ in HK_SYMBOLS:
+        m = (hk.get(code) or {})
+        out[code.lower()] = [round(v, 2) if v is not None else None for v in _ffill_map(weeks, m)]
+    print(f"利率序列：{len(weeks)} 周 {weeks[0]} ~ {weeks[-1]}")
+    return out
+
+
+def build_corr(series, study):
+    """两个层面的相关性：事件层面（干净）与水平层面（伪相关，用于提醒）。"""
+    corr = {}
+    if series:
+        for key in ("hs300", "hsi", "hstech"):
+            a = series.get("ffr") or []
+            b = series.get(key) or []
+            pair = [(x, y) for x, y in zip(a, b) if x is not None and y is not None]
+            corr.setdefault("level", {})[key] = {
+                "r": _pearson([p[0] for p in pair], [p[1] for p in pair]),
+                "n": len(pair),
+            }
+
+    groups = [
+        ("hike", "加息", lambda c: c > 0),
+        ("hold", "不变", lambda c: c == 0),
+        ("cut", "降息", lambda c: c < 0),
+    ]
+    # event_study 的列名：沪深300 用 hs300_pct，港股沿用腾讯的 HSI / HSTECH
+    FIELD = {"hs300": "hs300_pct", "hsi": "HSI", "hstech": "HSTECH"}
+    ev = {"groups": []}
+    for key, label, cond in groups:
+        rows = [r for r in study if cond(r.get("us_change_bp") or 0)]
+        g = {"key": key, "label": label, "n": len(rows)}
+        for idx in ("hs300", "hsi", "hstech"):
+            field = FIELD[idx]
+            vals = [r[field] for r in rows if r.get(field) is not None]
+            g[idx] = round(sum(vals) / len(vals), 2) if vals else None
+            g[idx + "_win"] = round(100 * sum(1 for v in vals if v > 0) / len(vals)) if vals else None
+        ev["groups"].append(g)
+
+    sp = {}
+    for idx in ("hs300", "hsi", "hstech"):
+        field = FIELD[idx]
+        pair = [(r.get("us_change_bp") or 0, r[field]) for r in study if r.get(field) is not None]
+        sp[idx] = {"rho": _spearman([p[0] for p in pair], [p[1] for p in pair]), "n": len(pair)}
+    ev["spearman"] = sp
+    corr["event"] = ev
+    return corr
+
+
 def main():
     old = {}
     if os.path.exists(OUT_JSON):
@@ -399,6 +566,9 @@ def main():
 
     # ---------------- 决议后市场反应（含港股与中美两侧利率） ----------------
     study = old.get("event_study") or []
+    series = old.get("series")
+    corr = old.get("corr")
+    hk = {}
     try:
         hk = fetch_hk_index()
         try:
@@ -416,6 +586,15 @@ def main():
             study = built
     except Exception as e:
         print(f"事件研究计算失败（保留旧结果）：{str(e)[:120]}")
+
+    # 利率与两地股市：周频走势 + 相关性（依赖上面已就绪的港股与沪深300）
+    try:
+        built_series = build_rate_series(rates, hk)
+        if built_series:
+            series = built_series
+            corr = build_corr(series, study)
+    except Exception as e:
+        print(f"利率序列计算失败（保留旧结果）：{str(e)[:120]}")
 
     doc = {
         "meta": {
@@ -435,6 +614,8 @@ def main():
         "rates": rates,
         "current": current,
         "event_study": study,
+        "series": series,
+        "corr": corr,
     }
 
     with open(OUT_JSON, "w", encoding="utf-8") as f:
