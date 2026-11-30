@@ -131,6 +131,17 @@
       : '<tr><td colspan="9" class="muted">尚无已开会议可用于统计</td></tr>';
   }
 
+  /** newPlot 包一层：某个 trace 类型不被当前 bundle 支持时，别留一块空白 */
+  function safePlot(el, traces, layout, cfg) {
+    if (!el || !window.Plotly) return;
+    try {
+      Plotly.newPlot(el, traces, layout, cfg);
+    } catch (err) {
+      el.innerHTML = '<p style="padding:24px 8px;color:#878e9d;font-size:12px">'
+        + '图表渲染失败：' + String(err && err.message || err).slice(0, 120) + '</p>';
+    }
+  }
+
   /* ---------------- 利率与两地股市 ---------------- */
   const S = F.series;
   const C = F.corr;
@@ -214,8 +225,7 @@
 
   function drawRate(el, key, name, color, label) {
     if (!el || !window.Plotly) return;
-    Plotly.newPlot(el, rateTraces(key, name, color),
-      rateLayout(label, color),
+    safePlot(el, rateTraces(key, name, color), rateLayout(label, color),
       { responsive: true, displayModeBar: false, displaylogo: false, doubleClick: 'reset' });
   }
 
@@ -239,7 +249,7 @@
     };
     // 用箱线图而不是均值柱：样本只有 6~30 场，均值被个别离群值带偏，
     // 而中位数和四分位能说明「方向到底稳不稳」，这才是这批数据真正的信息量
-    Plotly.newPlot(barEl, series.map(sr => {
+    safePlot(barEl, series.map(sr => {
       const xs = [], ys = [];
       g.forEach((gr, i) => ((gr.samples || {})[sr.key] || []).forEach(v => {
         xs.push(cats[i]); ys.push(v);

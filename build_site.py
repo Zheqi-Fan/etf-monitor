@@ -24,6 +24,7 @@ FILES = [
     ("assets/hk.js", "assets/hk.js"),
     ("assets/echarts.min.js", "assets/echarts.min.js"),
     ("assets/plotly-basic.min.js", "assets/plotly-basic.min.js"),
+    ("assets/plotly-cartesian.min.js", "assets/plotly-cartesian.min.js"),
     ("assets/favicon.svg", "assets/favicon.svg"),
     ("assets/preview.png", "assets/preview.png"),
     ("data/dashboard_data.js", "data/dashboard_data.js"),
