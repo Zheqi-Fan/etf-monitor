@@ -526,3 +526,27 @@ html,body{overflow-x:hidden}
   background:#eef0fb;border:1px solid #dfe3f7;border-radius:4px;padding:0 4px;
   margin-left:5px;letter-spacing:0;white-space:nowrap;
 }
+
+/* ---------- 盘中实时面板 ---------- */
+.rt-panel{border:1px solid #dfe3f0;box-shadow:0 1px 0 rgba(0,6,40,.03) inset}
+.rt-badge{
+  display:inline-block;font-size:10px;font-weight:600;letter-spacing:.04em;
+  padding:2px 8px;border-radius:999px;vertical-align:2px;margin-left:2px;
+  border:1px solid var(--line);background:#f6f7f9;color:var(--muted);
+}
+.rt-badge.on{border-color:#f0c2c6;background:#fdf0f1;color:var(--red)}
+.rt-badge.on:before{
+  content:"";display:inline-block;width:5px;height:5px;border-radius:50%;
+  background:var(--red);margin-right:5px;vertical-align:1px;
+  animation:rtpulse 1.8s ease-in-out infinite;
+}
+.rt-badge.off{border-color:#e6d98a;background:#fffbdc;color:var(--gold)}
+@keyframes rtpulse{0%,100%{opacity:1}50%{opacity:.25}}
+.rt-meta{font-size:11px;color:var(--faint);font-family:var(--mono);white-space:nowrap}
+.rt-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0 4px}
+.rt-cell{background:#fafbfd;border:1px solid var(--line-2);border-radius:10px;padding:10px 12px}
+.rt-cell label{display:block;font-size:10.5px;color:var(--muted);letter-spacing:.02em}
+.rt-cell .v{font-family:var(--mono);font-size:19px;font-weight:600;margin-top:3px;line-height:1.15}
+.rt-cell .sub{font-size:10.5px;color:var(--faint);margin-top:3px}
+@media (max-width:900px){.rt-strip{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:520px){.rt-strip{grid-template-columns:1fr}}

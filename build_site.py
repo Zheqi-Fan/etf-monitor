@@ -17,6 +17,7 @@ FILES = [
     ("hk.html", "hk.html"),
     ("assets/style.css", "assets/style.css"),
     ("assets/app.js", "assets/app.js"),
+    ("assets/realtime.js", "assets/realtime.js"),
     ("assets/deriv.js", "assets/deriv.js"),
     ("assets/fomc.js", "assets/fomc.js"),
     ("assets/econ.js", "assets/econ.js"),
