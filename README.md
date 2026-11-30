@@ -6,7 +6,7 @@
 
 > 打开 `index.html` 即可查看（纯静态，不需要服务器、不需要联网）。
 
-![预览](assets/preview.png)
+![预览](site/assets/preview.png)
 
 ## 1. 只看哪些 ETF？
 
@@ -44,11 +44,11 @@
 | 我想… | 做法 |
 |---|---|
 | 看最新数据 | 双击 `index.html`（主图默认从 2021-01 起，可切 近1年 / 近3年 / 全部） |
-| 更新一次并发布上线 | 双击 `update.command`（= `python3 run_update.py`：抓数 → 校验 → 构建 → 推送） |
-| 只更新数据不发布 | `python3 fetch_data.py` |
-| 首次重建全部历史 | `python3 fetch_data.py --full`（约 2–3 分钟） |
-| 跳过校验/新闻 | `python3 fetch_data.py --no-verify --no-news` |
-| 本地起服务 | `python3 serve.py`，打开 `http://127.0.0.1:8000` |
+| 更新一次并发布上线 | 双击 `update.command`（= `python3 scripts/run_update.py`：抓数 → 校验 → 构建 → 推送） |
+| 只更新数据不发布 | `python3 scripts/fetch_data.py` |
+| 首次重建全部历史 | `python3 scripts/fetch_data.py --full`（约 2–3 分钟） |
+| 跳过校验/新闻 | `python3 scripts/fetch_data.py --no-verify --no-news` |
+| 本地起服务 | `python3 tools/serve.py`，打开 `http://127.0.0.1:8000` |
 | 导出明细 | 页面右上“导出 CSV”，或看 `data/etf_latest.csv`、`data/daily.csv` |
 
 环境：Python 3，需要 `pandas`、`requests`。无需 Node、无需数据库。
@@ -118,7 +118,7 @@ flow_t = (S_t − S_{t−1}) × NAV_t
 
 **A. GitHub Pages（公网分享，零成本）**
 
-仓库自带 `.github/workflows/pages.yml`：推送到 `main` 后自动执行 `python3 build_site.py`，把 `dist/` 发布到 Pages。
+仓库自带 `.github/workflows/pages.yml`：推送到 `main` 后自动执行 `python3 scripts/build_site.py`，把 `dist/` 发布到 Pages。
 
 首次启用：
 
@@ -139,17 +139,17 @@ git push -u origin main
 
 - `.env`、`dist/`、`data/raw/` 已被 `.gitignore` 忽略，token 不会上传；`dist/` 由 Actions 现场构建。
 - `index.html` 中资源均为相对路径，放在 `/仓库名/` 子路径下可直接工作。
-- 数据更新仍需本地跑 `python3 fetch_data.py` 后提交 `data/`；如需全自动，可在 Actions 中加定时任务并把 Tushare token 配成仓库 Secret。
+- 数据更新仍需本地跑 `python3 scripts/fetch_data.py` 后提交 `data/`；如需全自动，可在 Actions 中加定时任务并把 Tushare token 配成仓库 Secret。
 
 **B. 本地 / 内网快速起服务**
 
 ```bash
 cd "ETF Monitor"
-python3 serve.py          # 默认 127.0.0.1:8000
-PORT=8080 python3 serve.py
+python3 tools/serve.py    # 先 scripts/build_site.py，再起服务
+PORT=8080 python3 tools/serve.py
 ```
 
-`serve.py` 会做 gzip、`no-cache`（HTML/JS/CSS/数据）、安全响应头和 `/healthz`。
+`tools/serve.py` 会做 gzip、`no-cache`（HTML/JS/CSS/数据）、安全响应头和 `/healthz`。
 
 **C. Nginx**
 
@@ -228,51 +228,64 @@ AUTO_PUBLISH=1            # 设为 0 则只更新本地，不推送
 也可用系统 crontab（仅在明确需要脱离 DSH 时）：
 
 ```cron
-30 21 * * 1-5 cd "/path/to/ETF Monitor" && /usr/bin/python3 run_update.py >> update.log 2>&1
+30 21 * * 1-5 cd "/path/to/ETF Monitor" && /usr/bin/python3 scripts/run_update.py >> logs/update.log 2>&1
 ```
 
 ## 8. 文件结构
 
 ```
-index.html              看板（信号、图表、明细、事件/新闻）
-method.html             技术细节子页（口径、数据源、为什么是这 10 只、结论边界）
-basis.html              基差子页（IF/IH/IC/IM 年化基差、期限结构、IM−IF）
-crowding.html           拥挤度子页（ETF 融资/融券余额、期货持仓量、全市场两融）
-fomc.html               FOMC 子页（会议日历、决议后 A 股/港股反应、联邦基金利率与两地股市走势及相关性）
-econ.html               经济数据子页（FOMC/非农/CPI/PPI/核心PCE/GDP/零售/ISM，北京时间）
-hk.html                 港股与南向资金子页（南向净买入、累计、占港股成交比重、十大成交股、AH溢价）
-assets/style.css        样式（CITIC CLSA 色系：主色 #000066、强调 #fff100、辅助 #0202b5、品牌红 #c4262c）
-assets/app.js           图表与交互
-assets/echarts.min.js   ECharts（本地，离线可用）
-assets/favicon.svg      站点图标
-assets/preview.png      社交分享预览图（1200x630）
-tools/make_preview.py   重新生成预览图：python3 tools/make_preview.py
-config.py               标的池、人工事件轴、口径、.env 读取
-fetch_data.py           抓取 + 计算 + 交叉校验 + 生成 data/dashboard_data.js
-tushare_source.py       Tushare ETF 份额/行情适配器（唯一主源）
-news_source.py          新浪财经 7x24 快讯 → 新闻线索（data/news.json）
-deriv_source.py         期货/两融适配器（Tushare fut_*、margin*，带 CSV 缓存）
-fetch_deriv.py          基差与拥挤度计算 → data/deriv_data.js、basis.csv、crowding.csv
-fetch_fomc.py           FOMC 日历 + 目标利率 + 决议后事件研究 + 周频利率序列/相关性（含恒生/恒生科技、LPR）→ data/fomc_data.js
-fetch_econ.py           核心经济数据日历（官方日程 + BEA 官方 + ForexFactory 预期/前值）
-econ_schedule.py        人工维护的 BLS / Census 官方发布日程（BLS、Census 对本网络 403，无法运行时抓）
-fetch_hk.py             港股指数 + 南向资金 → data/hk_data.js、hk.csv
-fetch_intraday.py       30 分钟 K 线 → 20 日同时刻成交额基准 → data/intraday_data.js（盘中放量面板用）
-assets/realtime.js      盘中申购压力面板（超额放量 + 实时溢价，60 秒轮询）
-run_update.py           定时任务入口：抓数 → 构建 → 提交 → 推送
-build_site.py           生成 dist/（Pages / Netlify 用）
-.env                    本机 token 与发布配置（已 gitignore）
-serve.py                生产预览服务器（gzip / no-cache / healthz）
-deploy/nginx.conf       Nginx 部署示例
-data/dashboard_data.js  前端数据（自动生成）
-data/daily.csv          每日汇总
-data/etf_latest.csv     单只 ETF 最新明细
-data/verification.json  交易所/新浪交叉校验结果（自动生成）
-data/status.json        最近一次更新结果（自动生成）
-data/status.js          更新状态（页面加载，自动生成）
-data/news.json          新闻线索累积（自动生成）
-data/raw/               原始缓存（按代码，已 gitignore）
-research/methodology.md 卖方/私行方法论调研
+ETF Monitor/
+├── README.md                 本文件
+├── requirements.txt          Python 依赖
+├── launchd_run.sh            定时任务入口（launchd 用绝对路径引用，故留在根目录）
+├── update.command            双击更新入口
+│
+├── site/                     前端源码（构建输入，不是线上目录）
+│   ├── index.html            看板主页
+│   ├── method.html           技术细节（口径、数据源、边界）
+│   ├── basis.html            基差与对冲成本
+│   ├── crowding.html         拥挤度与两融
+│   ├── fomc.html             FOMC 日历与利率
+│   ├── econ.html             经济数据日历
+│   ├── hk.html               港股与南向资金
+│   └── assets/
+│       ├── style.css         样式（CITIC CLSA 色系）
+│       ├── app.js            主页图表与交互
+│       ├── realtime.js       盘中申购压力面板
+│       ├── deriv.js  fomc.js  econ.js  hk.js    各子页逻辑
+│       ├── favicon.svg  preview.png
+│       └── vendor/           第三方库，本地打包、离线可用
+│           ├── echarts.min.js
+│           ├── plotly-basic.min.js      （bar / pie / scatter）
+│           └── plotly-cartesian.min.js  （多 box / violin，仅 fomc 用）
+│
+├── scripts/                  数据管道与构建
+│   ├── config.py             标的池、事件轴、口径、.env 读取
+│   ├── run_update.py         每日入口：抓数 → 构建 → 提交 → 推送
+│   ├── build_site.py         site/ + data/ → dist/
+│   ├── fetch_data.py         主数据：ETF 份额/净值/行情 + 交叉校验
+│   ├── fetch_deriv.py        基差与拥挤度
+│   ├── fetch_fomc.py         FOMC 日历、事件研究、利率序列与相关性
+│   ├── fetch_econ.py         经济数据日历
+│   ├── fetch_hk.py           港股指数与南向资金
+│   ├── fetch_intraday.py     20 日同时刻成交额基准（盘中放量面板用）
+│   └── *_source.py           数据源适配器：tushare / deriv / news + econ_schedule
+│
+├── data/                     生成物与开放数据
+│   ├── dashboard_data.js     页面读的前端数据（自动生成）
+│   ├── *.js                  各子页数据（自动生成）
+│   ├── daily.csv  etf_latest.csv  basis.csv  crowding.csv  hk.csv
+│   ├── *.json                调试快照（自动生成，已 gitignore）
+│   └── raw/                  原始抓取缓存（已 gitignore）
+│
+├── tools/
+│   ├── serve.py              本地预览服务器，服务 dist/（gzip / no-cache / healthz）
+│   └── make_preview.py       重新生成社交分享图
+│
+├── deploy/                   nginx.conf、launchd plist、Cloudflare 说明
+├── research/                 卖方方法论调研、交易所接口探测
+├── logs/                     运行日志（已 gitignore）
+└── dist/                     构建产物，Pages 发布的就是它（已 gitignore）
 ```
 
 ## 9. 关于 Tushare（当前主数据源）

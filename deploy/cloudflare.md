@@ -4,13 +4,13 @@
 
 ```
 私有仓 Zheqi-Fan/etf-monitor-app  ──push──▶  Cloudflare Pages
-        （含全部源码）                        python build_site.py
+        （含全部源码）                        python scripts/build_site.py
                                                     ↓
                                             公开网址（只暴露 dist/）
 ```
 
 > 注意：网页的 HTML/CSS/JS 必然对访客可见（浏览器要下载才能渲染）。
-> 本方案隐藏的是**数据管道与方法论**（`fetch_data.py`、`config.py`、`research/` 等）。
+> 本方案隐藏的是**数据管道与方法论**（`scripts/fetch_data.py`、`scripts/config.py`、`research/` 等）。
 
 ---
 
@@ -31,7 +31,7 @@
 | Project name | `etf-monitor`（决定网址前缀，可自定义） |
 | Production branch | `main` |
 | Framework preset | **None** |
-| **Build command** | `python build_site.py` |
+| **Build command** | `python scripts/build_site.py` |
 | **Build output directory** | `dist` |
 | Root directory | *(留空)* |
 
@@ -61,7 +61,7 @@ https://etf-monitor.pages.dev
 
 ```bash
 cd "ETF Monitor"
-python3 run_update.py
+python3 scripts/run_update.py
 ```
 
 脚本会：抓数 → 校验 → 构建 `dist/` → 提交 → **推送到私有仓** → Cloudflare 自动重新构建发布。
@@ -105,7 +105,7 @@ PUBLISH_REMOTES=private origin
 ## 五、常见问题
 
 **构建失败 `python: command not found`**
-→ 环境变量加 `PYTHON_VERSION=3.11`；仍失败则改用 `python3 build_site.py`
+→ 环境变量加 `PYTHON_VERSION=3.11`；仍失败则改用 `python3 scripts/build_site.py`
 
 **页面样式全丢 / 图表空白**
 → 检查 Build output directory 是否填 `dist`（不是 `/dist`）

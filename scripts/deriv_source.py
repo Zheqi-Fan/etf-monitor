@@ -17,7 +17,7 @@ import pandas as pd
 import config
 import tushare_source as ts
 
-RAW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "raw")
+RAW = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "raw")
 os.makedirs(RAW, exist_ok=True)
 
 # 期货品种 → 对应现货指数（TS_INDEX 里已有）

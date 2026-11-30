@@ -10,4 +10,4 @@ fi
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
 # /usr/bin/python3 已确认包含 pandas / requests（macOS 自带 Python 3.9）
-/usr/bin/python3 run_update.py
+/usr/bin/python3 scripts/run_update.py

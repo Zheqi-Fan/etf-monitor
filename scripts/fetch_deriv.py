@@ -23,7 +23,7 @@ import config
 import deriv_source as ds
 import tushare_source as ts
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 MAIN_DATA = os.path.join(DATA, "dashboard_data.json")
 

@@ -31,7 +31,7 @@ import requests
 
 import econ_schedule
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 RAW = os.path.join(DATA, "raw")
 OUT_JSON = os.path.join(DATA, "econ_data.json")

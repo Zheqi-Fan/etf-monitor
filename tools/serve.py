@@ -2,9 +2,12 @@
 # -*- coding: utf-8 -*-
 """极简生产预览服务器：gzip + no-cache + healthz，无第三方依赖。
 
+服务的是构建产物 dist/（与 GitHub Pages 上看到的一致），所以先跑一次：
+    python3 scripts/build_site.py
+
 用法：
-    python3 serve.py            # http://127.0.0.1:8000
-    PORT=8080 python3 serve.py
+    python3 tools/serve.py            # http://127.0.0.1:8000
+    PORT=8080 python3 tools/serve.py
 """
 import gzip
 import mimetypes
@@ -13,7 +16,7 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dist")
 TEXT_EXT = {".html", ".js", ".css", ".csv", ".json", ".svg", ".txt"}
 
 

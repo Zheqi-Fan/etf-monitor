@@ -3,6 +3,7 @@ __pycache__/
 shot*.png
 .DS_Store
 *.log
+logs/
 
 .env
 

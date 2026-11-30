@@ -33,9 +33,9 @@
   <false/>
 
   <key>StandardOutPath</key>
-  <string>/Users/jeffrey/Documents/deepseek-harness/default-workspace/ETF Monitor/launchd.out.log</string>
+  <string>/Users/jeffrey/Documents/deepseek-harness/default-workspace/ETF Monitor/logs/launchd.out.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/jeffrey/Documents/deepseek-harness/default-workspace/ETF Monitor/launchd.err.log</string>
+  <string>/Users/jeffrey/Documents/deepseek-harness/default-workspace/ETF Monitor/logs/launchd.err.log</string>
 
   <key>EnvironmentVariables</key>
   <dict>

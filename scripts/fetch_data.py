@@ -31,7 +31,7 @@ import tushare_source as ts_src
 
 warnings.filterwarnings("ignore")
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(ROOT, "data", "raw")
 DATA = os.path.join(ROOT, "data")
 os.makedirs(RAW, exist_ok=True)

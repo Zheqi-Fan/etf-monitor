@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 W, H = 1200, 630
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "assets", "preview.png")
+OUT = os.path.join(ROOT, "site", "assets", "preview.png")
 
 NAVY = (0, 0, 102)
 YELLOW = (255, 241, 0)

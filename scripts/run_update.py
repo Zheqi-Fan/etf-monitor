@@ -16,9 +16,9 @@ from datetime import date, datetime
 
 import config
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
-LOG = os.path.join(ROOT, "update.log")
+LOG = os.path.join(ROOT, "logs", "update.log")
 TIMEOUT = 900
 
 
@@ -63,7 +63,7 @@ def publish(log):
     if not config.AUTO_PUBLISH:
         return "disabled"
 
-    r = _run([sys.executable, "build_site.py"], 180, log)
+    r = _run([sys.executable, "scripts/build_site.py"], 180, log)
     if r is None or r.returncode != 0:
         return "build_failed"
 
@@ -190,7 +190,7 @@ def main():
         log.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} =====\n")
         log.flush()
 
-        r = _run([sys.executable, "fetch_data.py"], TIMEOUT, log)
+        r = _run([sys.executable, "scripts/fetch_data.py"], TIMEOUT, log)
         if r is None:
             status, detail, rc = "timeout", f"fetch_data 超时（{TIMEOUT}s）", 1
         elif r.returncode != 0:
@@ -210,7 +210,7 @@ def main():
         if rc == 0 and _deriv_stale(3):
             log.write("\n--- fetch_deriv ---\n")
             log.flush()
-            rd = _run([sys.executable, "fetch_deriv.py"], 900, log)
+            rd = _run([sys.executable, "scripts/fetch_deriv.py"], 900, log)
             log.write(f"DERIV {'ok' if rd is not None and rd.returncode == 0 else 'failed'}\n")
             log.flush()
         elif rc == 0:
@@ -220,7 +220,7 @@ def main():
         if rc == 0 and _fomc_stale(7):
             log.write("\n--- fetch_fomc ---\n")
             log.flush()
-            rf = _run([sys.executable, "fetch_fomc.py"], 300, log)
+            rf = _run([sys.executable, "scripts/fetch_fomc.py"], 300, log)
             log.write(f"FOMC {'ok' if rf is not None and rf.returncode == 0 else 'failed'}\n")
             log.flush()
 
@@ -228,7 +228,7 @@ def main():
         if rc == 0 and _fomc_stale(7):
             log.write("\n--- fetch_econ ---\n")
             log.flush()
-            re_ = _run([sys.executable, "fetch_econ.py"], 300, log)
+            re_ = _run([sys.executable, "scripts/fetch_econ.py"], 300, log)
             log.write(f"ECON {'ok' if re_ is not None and re_.returncode == 0 else 'failed'}\n")
             log.flush()
 
@@ -236,7 +236,7 @@ def main():
         if rc == 0 and _hk_stale(1):
             log.write("\n--- fetch_hk ---\n")
             log.flush()
-            rh = _run([sys.executable, "fetch_hk.py"], 300, log)
+            rh = _run([sys.executable, "scripts/fetch_hk.py"], 300, log)
             log.write(f"HK {'ok' if rh is not None and rh.returncode == 0 else 'failed'}\n")
             log.flush()
 
@@ -244,7 +244,7 @@ def main():
         if rc == 0 and _intraday_stale(1):
             log.write("\n--- fetch_intraday ---\n")
             log.flush()
-            ri = _run([sys.executable, "fetch_intraday.py"], 420, log)
+            ri = _run([sys.executable, "scripts/fetch_intraday.py"], 420, log)
             log.write(f"INTRADAY {'ok' if ri is not None and ri.returncode == 0 else 'failed'}\n")
             log.flush()
 
@@ -253,7 +253,7 @@ def main():
 
         if config.NETLIFY_DEPLOY_HOOK:
             try:
-                subprocess.run([sys.executable, "build_site.py"], cwd=ROOT, check=True,
+                subprocess.run([sys.executable, "scripts/build_site.py"], cwd=ROOT, check=True,
                                capture_output=True, text=True, timeout=180)
                 req = urllib.request.Request(config.NETLIFY_DEPLOY_HOOK, method="POST")
                 urllib.request.urlopen(req, timeout=30).read()

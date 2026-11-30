@@ -14,7 +14,7 @@ import requests
 
 import config
 
-RAW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "raw")
+RAW = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "raw")
 os.makedirs(RAW, exist_ok=True)
 TODAY = date.today().isoformat()
 

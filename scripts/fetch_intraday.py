@@ -30,7 +30,7 @@ import requests
 
 import config
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 OUT_JSON = os.path.join(DATA, "intraday_data.json")
 OUT_JS = os.path.join(DATA, "intraday_data.js")

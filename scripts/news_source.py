@@ -16,7 +16,7 @@ from datetime import datetime
 
 import requests
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 NEWS_JSON = os.path.join(DATA, "news.json")
 FEED = "https://zhibo.sina.com.cn/api/zhibo/feed"

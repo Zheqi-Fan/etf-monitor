@@ -6,7 +6,7 @@ from pathlib import Path
 
 def _load_env():
     """轻量读取项目目录 .env；shell 环境变量优先。"""
-    p = Path(__file__).with_name(".env")
+    p = Path(__file__).resolve().parent.parent / ".env"
     if not p.exists():
         return
     for line in p.read_text(encoding="utf-8").splitlines():
