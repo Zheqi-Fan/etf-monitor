@@ -9,14 +9,16 @@
  * 用「同一时刻」而不是「全日均值」，是因为成交额是 U 型分布，直接除全日均值
  * 会永远得到「缩量」。基准由 fetch_intraday.py 每日写入 data/intraday_data.js。
  *
- * 校准（2026-09-29 ~ 11-27，29 个交易日，14:30 时点）：
- *   超额放量 < 0      → 当日净申购均值  +76 亿
- *   0.0 ~ 0.3        →              +202 亿
- *   0.3 ~ 0.6        →              +314 亿
- *   0.6 ~ 1.0        →              +413 亿
- *   > 1.0            →              +600 亿
- *   相关系数 r = +0.62；只放量看大盘 r 仅 +0.19，所以是 ETF 特有的信号。
- * 样本只有 29 天、且处在一轮上行行情里，档位是粗刻度不是精算。
+ * 校准（12 只核心池，2026-11-04 ~ 11-30 的 19 个可比样本，14:30 时点，10 日基准）：
+ *   超额放量 < 0   → 当日净申购均值  +61 亿（n=11）
+ *   0.0 ~ 0.3     →              +169 亿（n=6）
+ *   >= 0.3        →              +628 亿（n=2，最粗的一档）
+ *   相关系数 r = +0.63；只放量看大盘 r 仅 +0.09，所以扣大盘是必要的降噪。
+ * 14:00 前信号尚未形成（11:30 时 r 仅 +0.37），面板此时不给档位。
+ * 样本只有 19 天、样本内校准、无样本外验证。
+ *
+ * 溢价：不是申购的预测因子（全历史 r=+0.12），但极端高溢价是「套利型申购」的触发器——
+ * 溢价 >100bp 的 7 天里，次日申购 >150 亿的有 43%（基线 2.1%）。两种钱要分开看。
  *
  * 数据源：腾讯行情 qt.gtimg.cn（实测 Access-Control-Allow-Origin: *，响应 GBK）
  *   一次请求拿全 10 只核心 ETF + 沪深300，约 7 KB
@@ -102,12 +104,13 @@
 
   /* ---------------- 档位 ---------------- */
   // 阈值来自 method.html 里那张校准表（29 个交易日，14:30 时点）
+  // 只保留有样本支撑的三档：0.6 以上在 19 天样本里一个都没有，原来那两档永远亮不起来
   const TIERS = [
-    { max: 0,    txt: '未见超额承接', note: '历史上这类日子当日净申购均值 +76 亿', c: GREEN },
-    { max: 0.3,  txt: '略有超额',     note: '历史上均值 +202 亿，方向偏多但幅度难判', c: GOLD },
-    { max: 0.6,  txt: '明显超额',     note: '历史上均值 +314 亿', c: RED },
-    { max: 1e9,  txt: '强超额',       note: '历史上均值 +413~600 亿，是最像大额申购的形态', c: RED }
+    { max: 0,   txt: '未见超额承接', note: '历史上这类日子当日净申购均值 +61 亿（n=11）', c: GREEN },
+    { max: 0.3, txt: '略有超额',     note: '历史上均值 +169 亿（n=6），方向偏多但幅度难判', c: GOLD },
+    { max: 1e9, txt: '明显超额',     note: '历史上均值 +628 亿（n=2，样本很少）', c: RED }
   ];
+  const READY_MIN = 840;   // 14:00 前统计上不成立，不给档位
   function tierOf(x) {
     if (x == null) return null;
     return TIERS.find(t => x < t.max) || TIERS[TIERS.length - 1];
@@ -179,8 +182,18 @@
     const verd = $('#rtVerdict');
     if (verd) {
       const preOpen = mins <= OPEN_MIN;
-      verd.innerHTML = excess == null ? `<div class="rt-v-empty">${
-        preOpen ? '开盘后开始计算盘中档位' : '基准数据缺失，只看明细'}</div>` : `
+      if (excess == null || mins < READY_MIN) {
+        verd.innerHTML = excess == null
+          ? `<div class="rt-v-empty">${preOpen ? '开盘后开始计算盘中档位' : '基准数据缺失，只看明细'}</div>`
+          : `<div class="rt-v-main">
+              <label>盘中超额放量</label>
+              <div class="rt-v-num" style="color:#878e9d">${excess > 0 ? '+' : '−'}${Math.abs(excess).toFixed(2)}<em>×</em></div>
+              <div class="rt-v-tag" style="color:#878e9d">信号尚未形成</div>
+              <div class="rt-v-note">14:00 后才有统计意义：上午的超额放量与当日净申购相关仅 +0.37，14:30 升到 +0.63。</div>
+            </div>
+            <div class="rt-v-fine">这里只显示原始读数，不给档位；份额盘后才公布。</div>`;
+      } else {
+        verd.innerHTML = `
         <div class="rt-v-main">
           <label>盘中超额放量 <span class="rt-v-q">推断</span></label>
           <div class="rt-v-num" style="color:${tier.c}">${excess > 0 ? '+' : '−'}${Math.abs(excess).toFixed(2)}<em>×</em></div>
@@ -188,9 +201,10 @@
           <div class="rt-v-note">${tier.note}</div>
         </div>
         <div class="rt-v-scale">
-          ${TIERS.map((t, i) => `<span class="${t === tier ? 'on' : ''}" style="--c:${t.c}">${['&lt;0', '0~0.3', '0.3~0.6', '≥0.6'][i]}</span>`).join('')}
+          ${TIERS.map((t, i) => `<span class="${t === tier ? 'on' : ''}" style="--c:${t.c}">${['&lt;0', '0~0.3', '≥0.3'][i]}</span>`).join('')}
         </div>
         <div class="rt-v-fine">份额盘后才公布，这里给的是压力方向与档位，<b>不是申购金额</b>。</div>`;
+      }
     }
 
     /* --- 指标条 --- */
@@ -203,10 +217,15 @@
         c: etfPulse == null ? BLUE : (etfPulse > 1.2 ? RED : etfPulse < 0.8 ? GREEN : BLUE) },
       { k: '沪深300 放量', v: idxPulse == null ? '—' : idxPulse.toFixed(2) + '×',
         sub: '同一时刻对比过去 20 日', c: BLUE },
-      { k: '核心池加权实时溢价', v: wPrem == null ? '—' : (wPrem > 0 ? '+' : '') + wPrem.toFixed(0) + ' bp',
-        sub: '按昨日规模加权', c: wPrem > 0 ? RED : GREEN },
-      { k: '溢价为正的只数', v: rows.filter(r => r.prem > 0).length + ' / ' + rows.length,
-        sub: '越高说明买盘越集中', c: GOLD_OF(rows) }
+      {
+        k: '实时溢价 · 套利压力',
+        v: wPrem == null ? '—' : (wPrem > 0 ? '+' : '') + wPrem.toFixed(0) + ' bp',
+        sub: wPrem == null ? '按昨日规模加权'
+          : wPrem > 100 ? '⚠ 套利窗口：历史上此时次日大额申购概率 43%'
+          : wPrem > 50 ? '套利空间打开（>50bp）'
+          : '按昨日规模加权；>100bp 才是套利触发区',
+        c: wPrem == null ? BLUE : (wPrem > 100 ? RED : wPrem > 50 ? GOLD : GREEN)
+      }
     ].map(x => `
       <div class="rt-cell">
         <label>${x.k}</label>
@@ -240,10 +259,6 @@
     last = { wPrem: wPrem, excess: excess, day: day, hhmm: hhmm };
   }
 
-  function GOLD_OF(rows) {
-    const n = rows.filter(r => r.prem > 0).length;
-    return n >= rows.length * 0.7 ? RED : (n <= rows.length * 0.3 ? GREEN : GOLD);
-  }
 
   /* ---------------- 会话曲线：溢价 + 超额放量 ---------------- */
   let chartEl = null;
