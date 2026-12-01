@@ -201,6 +201,11 @@ h1 em{font-style:normal;color:var(--red-2);text-shadow:0 2px 18px rgba(0,0,0,.35
 .chart-note.long{align-items:flex-start;margin-top:10px;font-size:11.5px;line-height:1.8;color:var(--muted)}
 .chart-note.long i{flex:none;margin-top:5px}
 .chart-note.long b{color:var(--ink-2)}
+/* 段落内嵌色标：不继承 .chart-note.long i 的顶对齐偏移 */
+.chart-note.long .sw{
+  width:10px;height:10px;border-radius:2px;display:inline-block;
+  vertical-align:-1px;margin:0 6px 0 0;background:rgba(0,6,40,.10);
+}
 
 /* controls */
 .controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
