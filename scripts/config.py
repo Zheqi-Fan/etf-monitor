@@ -35,7 +35,10 @@ PUBLISH_BRANCH = os.getenv("PUBLISH_BRANCH", "main")
 # 推送目标（空格分隔，可同时推多个）。private=Cloudflare 源，origin=旧 GitHub Pages
 PUBLISH_REMOTES = os.getenv("PUBLISH_REMOTES", "private").split()
 
-# tier 1 = 核心信号池（10 只，覆盖完整池约 96.4% 规模，计入总量）
+# tier 1 = 核心信号池（12 只，计入总量）
+#   选池标准不是「覆盖多少规模」——10 只按 20 日累计已覆盖宽基流量的 96%~97.5%，
+#   但极端日会漏 40%（大资金在极端日分散到多只产品买）。所以按「极端日覆盖」补两只：
+#   159845 华夏中证1000（极端日占该家族 21%）、159922 嘉实中证500（极端日占 12.5%）。
 # tier 2 = 扩展池（同指数/小规模产品，仅作完整性参考，不计入总量）
 ETFS = [
     # 上交所
@@ -52,8 +55,8 @@ ETFS = [
     # 深交所
     dict(code="159919", name="沪深300ETF嘉实",     ex="SZ", family="沪深300", tier=1, index="000300"),
     dict(code="159915", name="创业板ETF易方达",    ex="SZ", family="创业板",  tier=1, index="399006"),
-    dict(code="159845", name="中证1000ETF华夏",    ex="SZ", family="中证1000", tier=2, index="000852"),
-    dict(code="159922", name="中证500ETF嘉实",     ex="SZ", family="中证500", tier=2, index="000905"),
+    dict(code="159845", name="中证1000ETF华夏",    ex="SZ", family="中证1000", tier=1, index="000852"),
+    dict(code="159922", name="中证500ETF嘉实",     ex="SZ", family="中证500", tier=1, index="000905"),
     dict(code="159629", name="中证1000ETF富国",    ex="SZ", family="中证1000", tier=2, index="000852"),
 ]
 

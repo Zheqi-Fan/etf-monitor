@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-01 09:04",
+ "generated_at": "2026-12-01 09:42",
  "asof": "2026-11-30",
  "thresholds": {
   "warn": 1.0,
@@ -101,6 +101,26 @@
   {
    "code": "159915",
    "name": "创业板ETF易方达",
+   "exch": "SZ",
+   "source": "深交所份额",
+   "days": 16,
+   "share_dev_pct": 0.0,
+   "nav_dev_pct": 0.0,
+   "status": "ok"
+  },
+  {
+   "code": "159845",
+   "name": "中证1000ETF华夏",
+   "exch": "SZ",
+   "source": "深交所份额",
+   "days": 16,
+   "share_dev_pct": 0.0,
+   "nav_dev_pct": 0.0,
+   "status": "ok"
+  },
+  {
+   "code": "159922",
+   "name": "中证500ETF嘉实",
    "exch": "SZ",
    "source": "深交所份额",
    "days": 16,

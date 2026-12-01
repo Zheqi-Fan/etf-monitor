@@ -470,9 +470,16 @@ def compute():
     F = pd.DataFrame(flow_mat, index=cal)
     A = pd.DataFrame(aum_mat, index=cal)
 
-    # 数据覆盖：至少 60% 的核心 ETF 有当日流量
-    cover = F.notna().sum(axis=1) / len(core)
-    valid = cover >= 0.8
+    # 数据覆盖：当日已有的核心 ETF 里，至少 80% 报出了流量。
+    # 分母只算「当天已经上市」的那些——否则加池会把历史起点往回顶：
+    # 159845 是 2021-04 才上市的，若按固定的 12 只算，2018 年只有 9/12=75%，
+    # 整段 2018~2020-11 会被判为无效而裁掉（10 只时 8/10=80% 刚好卡在线上）。
+    _started = pd.Series({c: F[c].first_valid_index() for c in F.columns})
+    _started = _started.dropna()
+    _elapsed = pd.Series(
+        [int((_started <= d).sum()) for d in F.index], index=F.index, dtype=int)
+    cover = F.notna().sum(axis=1) / _elapsed.clip(lower=1)
+    valid = (cover >= 0.8) & (_elapsed >= 3)
 
     total_flow = F.sum(axis=1, min_count=3).where(valid)
     total_aum = A.sum(axis=1, min_count=3).where(valid)
