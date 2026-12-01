@@ -42,6 +42,22 @@
   const OPEN_MIN = 570, LUNCH_FROM = 690, LUNCH_TO = 810, CLOSE_MIN = 900;
 
   const RED = '#c7000b', GREEN = '#0d7a63', BLUE = '#000066', GOLD = '#a8890a';
+
+  /* 品种折叠状态；rtTouched 后不再自动展开，尊重用户手动选择 */
+  const rtOpen = new Set();
+  let rtTouched = false;
+  const rtTable = document.getElementById('rtTable');
+  if (rtTable) rtTable.addEventListener('click', e => {
+    const tr = e.target.closest('tr.fam-row');
+    if (!tr) return;
+    rtTouched = true;
+    const fam = tr.dataset.fam;
+    const open = rtOpen.has(fam);
+    if (open) rtOpen.delete(fam); else rtOpen.add(fam);
+    rtTable.querySelectorAll(`tr.etf-row[data-fam="${fam}"]`).forEach(r => { r.hidden = open; });
+    tr.classList.toggle('open', !open);
+    tr.setAttribute('aria-expanded', String(!open));
+  });
   const dayFmt = s => s ? `${s.slice(4, 6)}-${s.slice(6, 8)}` : '';
 
   /* ---------------- 交易时段（北京时间） ---------------- */
@@ -147,7 +163,8 @@
       if (amtYi != null) amtSum += amtYi;
       const base = B ? baselineAt((B.by_code || {})[e.code], mins) : null;
       rows.push({
-        code: e.code, name: e.name, prem: prem, amt: amtYi,
+        code: e.code, name: e.name, family: e.family, aum: w, prem: prem, amt: amtYi,
+        base: base > 0 ? base : null,
         pulse: (base > 0 && amtYi != null) ? amtYi / base : null
       });
     }
@@ -233,16 +250,44 @@
         <div class="sub">${x.sub}</div>
       </div>`).join('');
 
-    /* --- 明细表 --- */
+    /* --- 明细表：按品种折叠，默认只展开放量异常的品种 --- */
     const tb = $('#rtTable tbody');
     if (tb) {
-      tb.innerHTML = rows.map(r => `<tr>
-        <td class="mono">${r.code}</td>
-        <td>${r.name}</td>
-        <td class="num">${r.amt == null ? '—' : r.amt.toFixed(1)}</td>
-        <td class="num ${r.pulse == null ? '' : (r.pulse > 1.2 ? 'pos' : r.pulse < 0.8 ? 'neg' : '')}">${r.pulse == null ? '—' : r.pulse.toFixed(2) + '×'}</td>
-        <td class="num ${cls(r.prem)}">${r.prem == null ? '—' : (r.prem > 0 ? '+' : '') + r.prem.toFixed(0)}</td>
-      </tr>`).join('');
+      const byFam = new Map();
+      for (const r of rows) {
+        if (!byFam.has(r.family)) byFam.set(r.family, []);
+        byFam.get(r.family).push(r);
+      }
+      if (!rtTouched) {
+        rtOpen.clear();
+        for (const [fam, g] of byFam) {
+          const b = g.reduce((a, r) => a + (r.base || 0), 0);
+          const a = g.reduce((x, r) => x + (r.amt || 0), 0);
+          if (b > 0 && a / b > 1.2) rtOpen.add(fam);
+        }
+      }
+      tb.innerHTML = [...byFam.entries()].map(([fam, g]) => {
+        const amtF = g.reduce((a, r) => a + (r.amt || 0), 0);
+        const baseF = g.reduce((a, r) => a + (r.base || 0), 0);
+        const pulseF = baseF > 0 ? amtF / baseF : null;
+        let ws = 0, ps = 0;
+        for (const r of g) if (r.prem != null && r.aum > 0) { ps += r.prem * r.aum; ws += r.aum; }
+        const premF = ws > 0 ? ps / ws : null;
+        const open = rtOpen.has(fam);
+        return `<tr class="fam-row" data-fam="${fam}" aria-expanded="${open}">
+            <td colspan="2"><span class="fam-title">${fam}<em>${g.length} 只</em><i class="fam-caret">▼</i></span></td>
+            <td class="num" style="font-family:var(--mono)">${amtF.toFixed(1)}</td>
+            <td class="num ${pulseF == null ? '' : pulseF > 1.2 ? 'pos' : pulseF < 0.8 ? 'neg' : ''}">${pulseF == null ? '—' : pulseF.toFixed(2) + '×'}</td>
+            <td class="num ${cls(premF)}">${premF == null ? '—' : (premF > 0 ? '+' : '') + premF.toFixed(0)}</td>
+          </tr>`
+          + g.map(r => `<tr class="etf-row" data-fam="${fam}"${open ? '' : ' hidden'}>
+            <td class="mono">${r.code}</td>
+            <td>${r.name}</td>
+            <td class="num">${r.amt == null ? '—' : r.amt.toFixed(1)}</td>
+            <td class="num ${r.pulse == null ? '' : (r.pulse > 1.2 ? 'pos' : r.pulse < 0.8 ? 'neg' : '')}">${r.pulse == null ? '—' : r.pulse.toFixed(2) + '×'}</td>
+            <td class="num ${cls(r.prem)}">${r.prem == null ? '—' : (r.prem > 0 ? '+' : '') + r.prem.toFixed(0)}</td>
+          </tr>`).join('');
+      }).join('');
     }
 
     /* --- 会话累积曲线 --- */

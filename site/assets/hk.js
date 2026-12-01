@@ -44,11 +44,12 @@
         sub: (M.asof || '').slice(0, 4) + ' 年至今累计', color: BLUE },
       { label: '南向 20 日净买入', v: num(M.south_20d, 0) + ' 亿',
         sub: '滚动 20 个交易日', color: M.south_20d >= 0 ? RED : GREEN },
-      { label: '恒生指数 / 恒生科技', v: num(H.hsi[idx], 0, false),
-        sub: '恒生科技 ' + num(H.hstech[idx], 0, false), color: GOLD },
+      { label: '恒生指数', v: num(H.hsi[idx], 0, false),
+        sub: '国企指数 ' + num((H.hscei || [])[idx], 0, false)
+           + ' · 恒生科技 ' + num(H.hstech[idx], 0, false), color: GOLD },
       { label: 'AH 溢价指数', v: M.ah === null || M.ah === undefined ? '—' : num(M.ah, 2, false),
         sub: (M.ah_chg === null || M.ah_chg === undefined ? '仅当前值' : num(M.ah_chg, 2) + '%')
-          + ' · 无历史序列', color: '#5b7cc4' },
+          + (M.ah_hist_days > 1 ? ` · 已累计 ${M.ah_hist_days} 个交易日快照` : ' · 该指数无公开历史，本站起每日快照'), color: '#5b7cc4' },
     ];
     kp.innerHTML = items.map(k => `
       <div class="kpi" style="border-top:2px solid ${k.color}">
@@ -91,6 +92,7 @@
   const cumChart = mk($('#chartHkCum'), {});
   const flowChart = mk($('#chartHkFlow'), {});
   const shareChart = mk($('#chartHkShare'), {});
+  const normChart = mk($('#chartHkNorm'), {});
 
   /* ---------------- 累计净买入 vs 恒指 ---------------- */
   function renderCum() {
@@ -175,6 +177,51 @@
     });
   }
 
+  /* ---------------- 三大指数归一化 ---------------- */
+  const norm = arr => {
+    const b = (arr || []).find(v => v != null);
+    return b ? arr.map(v => (v == null ? null : +(v / b * 100).toFixed(2))) : [];
+  };
+  function renderNorm() {
+    const i0 = startIndex(state.range);
+    const ds = dates.slice(i0);
+    const hsi = norm(H.hsi.slice(i0));
+    const hscei = norm(H.hscei ? H.hscei.slice(i0) : null);
+    const hstech = norm(H.hstech.slice(i0));
+    const lines = [
+      { name: '恒生指数', data: hsi, color: BLUE, width: 2.2 },
+      { name: '国企指数', data: hscei, color: GOLD, width: 1.8 },
+      { name: '恒生科技', data: hstech, color: 'rgba(2,2,181,.45)', width: 1.5 }
+    ].filter(l => l.data.length);
+
+    setOpt(normChart, {
+      animation: false,
+      grid: { left: 50, right: 58, top: 30, bottom: 24 },
+      legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 14, textStyle: chartText,
+        data: lines.map(l => l.name) },
+      tooltip: {
+        ...tipBase,
+        formatter: p => `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
+          + p.map(x => `<div style="display:flex;justify-content:space-between;gap:22px"><span>${x.seriesName}</span>`
+            + `<b style="font-family:monospace;color:${x.value >= 100 ? '#ffb9c2' : '#8fe0c5'}">`
+            + `${x.value == null ? '—' : (x.value >= 100 ? '+' : '') + (x.value - 100).toFixed(1) + '%'}</b></div>`).join('')
+      },
+      xAxis: { ...xAxisBase(ds), boundaryGap: false },
+      yAxis: {
+        type: 'value', name: '指数化', nameLocation: 'end', nameGap: 8,
+        nameTextStyle: { ...chartText, fontSize: 10, color: '#a0a7b4', align: 'right' },
+        splitLine: { lineStyle: { color: '#eef0f3' } }, axisLabel: chartText,
+        scale: true, axisLine: { show: false }, axisTick: { show: false }
+      },
+      series: lines.map(l => ({
+        name: l.name, type: 'line', data: l.data, symbol: 'none',
+        lineStyle: { width: l.width, color: l.color }, z: 3,
+        endLabel: { show: true, distance: 4, fontSize: 10, color: l.color, fontFamily: 'monospace',
+                    formatter: p => p.value == null ? '' : p.value.toFixed(0) }
+      }))
+    });
+  }
+
   /* ---------------- 南向成交占比 ---------------- */
   function renderShare() {
     const i0 = startIndex(state.range);
@@ -235,10 +282,11 @@
     $$('#hkRangeSeg button').forEach(x => x.classList.remove('on'));
     b.classList.add('on');
     state.range = b.dataset.r;
-    renderCum(); renderFlow(); renderShare();
+    renderCum(); renderNorm(); renderFlow(); renderShare();
   }));
 
   renderCum();
+  renderNorm();
   renderFlow();
   renderShare();
 
@@ -247,7 +295,7 @@
     clearTimeout(rt);
     rt = setTimeout(() => {
       charts.forEach(c => c.resize());
-      renderCum(); renderFlow(); renderShare();
+      renderCum(); renderNorm(); renderFlow(); renderShare();
     }, 150);
   });
 })();

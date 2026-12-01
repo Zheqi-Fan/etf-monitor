@@ -68,6 +68,8 @@
         <h3>数据从哪来</h3>
         <p>份额/净值：<b>Tushare</b> <code style="display:inline;padding:2px 5px">etf_share_size</code>（2018 起，唯一主源）。ETF 成交额/价格：Tushare <code style="display:inline;padding:2px 5px">fund_daily</code>；指数：Tushare <code style="display:inline;padding:2px 5px">index_daily</code>，失败回退东方财富。</p>
         <p style="margin-top:8px">深交所份额与新浪净值用于<b>交叉校验</b>（偏差写入校验报告），不回填主数据。上交所源已停用（出口 IP 被其 WAF 封禁），沪市 ETF 仅做净值校验。</p>
+        <p style="margin-top:8px">港股：Tushare <code style="display:inline;padding:2px 5px">ggt_daily</code>（南向买入/卖出额）＋ 腾讯日线（恒指、国企指数、恒生科技）。AH 溢价指数改走东方财富——新浪的 <code style="display:inline;padding:2px 5px">rt_hkHSAHP</code> 已返回空字符串，实测失效。</p>
+        <p style="margin-top:8px">AH 溢价指数没有公开历史序列（东财 K 线接口对 HSAHP 返回空），本站从部署当日起每天落一条快照到 <code style="display:inline;padding:2px 5px">data/ah_history.csv</code>，逐步攒成自己的序列；在此之前只能显示当前值。</p>
         <p style="margin-top:8px">工作日 <b>09:30</b> 自动更新前一交易日份额；<b>11:30</b> 再兜底补跑一次。</p>
         <p style="margin-top:8px">本页只采集 <b>股票宽基 ETF</b>：不采集债券、商品、货币、QDII，也不把行业/主题/红利 ETF 混入“机构申赎”总量。<b>这是重点池，不是全市场股票 ETF</b>；全市场口径需要 Wind / Choice 的全量份额。</p>
       </div>

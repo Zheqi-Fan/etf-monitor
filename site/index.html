@@ -147,6 +147,7 @@
       <b>放量倍数</b>＝今日某时刻累计成交额 ÷ 过去 20 日同一时刻累计成交额均值（成交额是 U 型分布，
       必须跟同一时刻比，否则永远显示「缩量」）。<b>超额放量</b>＝核心池放量 − 沪深300 放量，
       剔掉大盘整体的冷热，剩下的才是 ETF 特有的需求。柱＝超额放量（右轴），线＝加权溢价（左轴）。
+      下方明细按品种折叠，放量超过 1.2× 的品种会自动展开。
     </p>
     <div class="table-wrap">
       <table id="rtTable">
@@ -228,31 +229,14 @@
     <div class="panel-head">
       <div>
         <h2>核心 ETF 明细 <span id="tblDate"></span></h2>
-        <p class="desc"><b id="sparkDescDate">—</b> 的 5 分钟走势，即当日净申购统计的那一天（虚线＝前一交易日收盘，红涨绿跌），悬停可看开高低收。按 20 日净申购排序；点击表头可切换排序。单位：亿元 / 亿份；5 日、20 日为滚动合计；溢价＝收盘价 / 净值 − 1（非 IOPV）。6 条宽基下的 16 只合规产品全部纳入，不再区分核心/扩展。</p>
+        <p class="desc"><b id="sparkDescDate">—</b> 的 5 分钟走势，即当日净申购统计的那一天（虚线＝前一交易日收盘，红涨绿跌），悬停可看开高低收。按品种折叠，点品种行展开；品种内按 20 日净申购排序，展开后点表头可切换排序。单位：亿元 / 亿份；5 日、20 日为滚动合计；溢价＝收盘价 / 净值 − 1（非 IOPV）。6 条宽基下的 16 只合规产品全部纳入，不再区分核心/扩展。</p>
       </div>
       <div class="controls">
+        <button class="btn ghost" id="famToggleAll" type="button">展开全部</button>
         <a class="btn" href="data/etf_latest.csv" download>导出 CSV</a>
       </div>
     </div>
-    <div class="table-wrap" tabindex="0" aria-label="ETF 明细表，可左右滚动">
-      <table id="etfTable">
-        <thead><tr>
-          <th data-k="code">代码</th>
-          <th data-k="name">名称</th>
-          <th class="col-spark" id="sparkTh">分时</th>
-          <th data-k="shares_last">份额</th>
-          <th data-k="flow_last">当日净申购</th>
-          <th data-k="flow5">近5日</th>
-          <th data-k="flow20">近20日</th>
-          <th data-k="flow_ytd">年初至今</th>
-          <th data-k="aum_last">规模</th>
-          <th data-k="weight">规模占比</th>
-          <th data-k="f20pct">20日/规模(%)</th>
-          <th data-k="premium_last">溢价(bp)</th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
+    <div class="famlist" id="etfFams" aria-label="按品种折叠的 ETF 明细"></div>
     <div class="mobile-hint">左右滑动查看完整表格</div>
     <div class="tbl-foot">
       <span>核心 16 只＝4 只沪深300 + 上证50 + 3 只中证500 + 5 只中证1000 + 2 只科创50 + 创业板，6 条宽基下的合规产品全部纳入。同指数多只 ETF 分别统计，结构图按指数聚合，不重复计算。</span>

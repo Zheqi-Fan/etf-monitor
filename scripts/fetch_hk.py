@@ -35,11 +35,14 @@ OUT_CSV = os.path.join(DATA, "hk.csv")
 HK_KLINE = ("https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get"
             "?param={sym},day,,{end},{n},qfq")
 HK_SINCE = "2016-12-01"
-SINA_AH = "https://hq.sinajs.cn/list=rt_hkHSAHP"
+# 东财（新浪 rt_hkHSAHP 已返回空字符串，实测失效）
+EM_QUOTE = "https://push2.eastmoney.com/api/qt/stock/get?secid=100.HSAHP&fields=f43,f59,f86,f169,f170"
+AH_CSV = os.path.join(DATA, "ah_history.csv")
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
 
-INDICES = [("HSI", "hkHSI", "恒生指数"), ("HSTECH", "hkHSTECH", "恒生科技")]
+INDICES = [("HSI", "hkHSI", "恒生指数"), ("HSTECH", "hkHSTECH", "恒生科技"),
+           ("HSCEI", "hkHSCEI", "国企指数")]
 
 
 def _get(url, referer="https://gu.qq.com", tries=3, timeout=30, gbk=False):
@@ -192,18 +195,39 @@ def fetch_top10(pro):
 
 
 def fetch_ah():
-    """AH 溢价指数：新浪只有实时快照。字段 6=现价、8=涨跌幅、17/18=日期时间。"""
+    """AH 溢价指数：东财实时快照（f43 现价、f170 涨跌幅、f86 时间戳）。"""
     try:
-        txt = _get(SINA_AH, referer="https://finance.sina.com.cn", gbk=True)
-        body = txt.split('"')[1] if '"' in txt else ""
-        f = body.split(",")
-        if len(f) < 9:
-            return None, None, None
-        return (round(float(f[6]), 2), round(float(f[8]), 2),
-                (f[17] + " " + f[18]) if len(f) > 18 else None)
+        d = json.loads(_get(EM_QUOTE, referer="https://quote.eastmoney.com/")).get("data") or {}
+        if not d or d.get("f43") in (None, "-"):
+            raise RuntimeError("空数据")
+        scale = 10 ** int(d.get("f59") or 2)
+        px = round(d["f43"] / scale, 2)
+        chg = round((d.get("f170") or 0) / 100, 2)
+        ts = d.get("f86")
+        at = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M") if ts else None
+        return px, chg, at
     except Exception as e:
         print(f"AH 溢价抓取失败：{str(e)[:70]}")
         return None, None, None
+
+
+def record_ah(px, at):
+    """东财不提供 AH 溢价的历史 K 线，这里每天落一条快照，慢慢攒成序列。"""
+    if px is None or not at:
+        return 0
+    day = at[:10]
+    rows = []
+    if os.path.exists(AH_CSV):
+        with open(AH_CSV, encoding="utf-8-sig") as f:
+            rows = [ln.strip() for ln in f if ln.strip()]
+    head = "date,ah"
+    body = [r for r in rows if not r.startswith("date,")]
+    if all(not r.startswith(day + ",") for r in body):
+        body.append(f"{day},{px}")
+    body.sort()
+    with open(AH_CSV, "w", encoding="utf-8-sig") as f:
+        f.write(head + "\n" + "\n".join(body) + "\n")
+    return len(body)
 
 
 def main():
@@ -218,21 +242,26 @@ def main():
     south = fetch_southbound(pro)
     top_date, top10 = fetch_top10(pro)
     ah, ah_chg, ah_at = fetch_ah()
+    ah_days = record_ah(ah, ah_at)
 
     # 以港股通交易日为主轴：南向只在两地同时开市时才有数据
     # ggt_daily 的日期是 YYYYMMDD，腾讯是 YYYY-MM-DD，先统一再对齐
     dates = [f"{d[:4]}-{d[4:6]}-{d[6:8]}" for d in south["trade_date"]]
-    hsi, hstech, amt, buy, sell, net = [], [], [], [], [], []
-    last_hsi = last_hstech = None
+    hsi, hstech, hscei, amt, buy, sell, net = [], [], [], [], [], [], []
+    last_hsi = last_hstech = last_hscei = None
     for i, d in enumerate(dates):
         a = (idx.get("HSI") or {}).get(d)
         b = (idx.get("HSTECH") or {}).get(d)
+        c = (idx.get("HSCEI") or {}).get(d)
         if a:
             last_hsi = a
         if b:
             last_hstech = b
+        if c:
+            last_hscei = c
         hsi.append(last_hsi["close"] if last_hsi else None)
         hstech.append(last_hstech["close"] if last_hstech else None)
+        hscei.append(last_hscei["close"] if last_hscei else None)
         amt.append(last_hsi.get("amount") if last_hsi else None)
         buy.append(round(float(south["buy_amount"].iloc[i]), 2))
         sell.append(round(float(south["sell_amount"].iloc[i]), 2))
@@ -257,16 +286,16 @@ def main():
                 "index": "腾讯财经 港股日线",
                 "south": "Tushare ggt_daily（港股通买入/卖出额）",
                 "top10": "Tushare ggt_top10",
-                "ah": "新浪财经 rt_hkHSAHP（仅实时）",
+                "ah": "东方财富 HSAHP（仅实时，历史由本页每日快照累积）",
             },
-            "ah": ah, "ah_chg": ah_chg, "ah_at": ah_at,
+            "ah": ah, "ah_chg": ah_chg, "ah_at": ah_at, "ah_hist_days": ah_days,
             "top10_date": top_date,
             "from": dates[0], "days": len(dates),
             "south_20d": net20[-1],
             "south_ytd": round(sum(v for d, v in zip(dates, net) if d[:4] == dates[-1][:4]), 1),
             "share_last": share[-1],
         },
-        "dates": dates, "hsi": hsi, "hstech": hstech, "hk_turnover": amt,
+        "dates": dates, "hsi": hsi, "hstech": hstech, "hscei": hscei, "hk_turnover": amt,
         "buy": buy, "sell": sell, "net": net, "cum": cum,
         "net20": net20, "share": share, "top10": top10,
     }

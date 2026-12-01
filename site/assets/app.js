@@ -169,7 +169,7 @@
   })();
 
   /* ---------------- shared ---------------- */
-  const state = { range: '2021', events: true, tier: 'core', sort: { key: 'flow20', dir: -1 } };
+  const state = { range: '2021', events: true, tier: 'core', sort: { key: 'flow20', dir: -1 }, openFams: new Set() };
 
   function startIndex(range) {
     if (range === 'all') return 0;
@@ -671,52 +671,132 @@
       + `</svg></span>`;
   }
 
+  const FAM_SEQ = [...new Set(D.etfs.map(e => e.family))];
+  if (!state.famInit) { state.openFams.add(FAM_SEQ[0]); state.famInit = true; }
+  const NUMERIC = { flow_last: 1, flow5: 1, flow20: 1, flow_ytd: 1, aum_last: 1, weight: 1, f20pct: 1, premium_last: 1 };
+  const COLS = [
+    ['code', '代码'], ['name', '名称'], ['spark', '分时'], ['shares_last', '份额'],
+    ['flow_last', '当日净申购'], ['flow5', '近5日'], ['flow20', '近20日'], ['flow_ytd', '年初至今'],
+    ['aum_last', '规模'], ['weight', '规模占比'], ['f20pct', '20日/规模(%)'], ['premium_last', '溢价(bp)']
+  ];
+  const sumBy = (xs, k) => xs.reduce((a, x) => a + (typeof x[k] === 'number' ? x[k] : 0), 0);
+  const totalAum = D.etfs.reduce((a, x) => a + (x.aum_last || 0), 0);
+
+  function famHead(fam, xs, open) {
+    const fl = sumBy(xs, 'flow_last'), f5 = sumBy(xs, 'flow5'), f20 = sumBy(xs, 'flow20');
+    const aum = sumBy(xs, 'aum_last');
+    const cells = [
+      ['当日', fl, 2, ''],
+      ['近5日', f5, 1, ''],
+      ['近20日', f20, 1, ''],
+      ['规模', aum, 0, 'hi'],
+      ['占比', totalAum ? aum / totalAum * 100 : null, 1, 'hi']
+    ].map(([label, v, d, extra]) => {
+      const c = (label !== '规模' && label !== '占比') ? (v > 0 ? 'pos' : v < 0 ? 'neg' : '') : extra;
+      const txt = v === null ? '—' : num(v, d, label !== '规模' && label !== '占比');
+      return `<span class="fam-cell"><label>${label}</label><b class="${c}">${txt}</b></span>`;
+    }).join('');
+    return `<button class="fam-head" data-fam="${fam}" aria-expanded="${open}">
+      <span class="fam-title">${fam}<em>${xs.length} 只</em><i class="fam-caret">▼</i></span>
+      <span class="fam-metrics">${cells}</span>
+    </button>`;
+  }
+
   function renderTable() {
     $('#tblDate').textContent = latest.date;
-    // 列名直接标出该分时对应的交易日（即净申购统计日）
-    const dShort = latest.date.slice(5);
-    const th = $('#sparkTh');
-    if (th) {
-      th.textContent = dShort + ' 分时';
-      th.title = `${latest.date} 日内 5 分钟走势`;
-    }
     const dd = $('#sparkDescDate');
     if (dd) dd.textContent = latest.date;
+
     const xs = rows();
-    const tb = $('#etfTable tbody');
-    tb.innerHTML = xs.map(x => {
-      const w = Math.min(100, Math.abs(x.flow20 || 0) / maxAbs20 * 100);
-      const tag = x.tier === 1 ? '<span class="tag t1">核心</span>' : '<span class="tag t2">扩展</span>';
-      return `<tr>
-        <td><span class="code">${x.code}</span></td>
-        <td><span class="etf-name">${x.name}</span>${tag}</td>
-        <td class="col-spark">${spark(x)}</td>
-        <td class="num">${num(x.shares_last, 1, false)}</td>
-        <td class="num ${cls(x.flow_last)}">${num(x.flow_last, 2)}</td>
-        <td class="num ${cls(x.flow5)}">${num(x.flow5, 1)}</td>
-        <td class="num ${cls(x.flow20)} bar-cell ${x.flow20 < 0 ? 'neg' : ''}" style="--w:${w}%"><span>${num(x.flow20, 1)}</span></td>
-        <td class="num ${cls(x.flow_ytd)}">${num(x.flow_ytd, 1)}</td>
-        <td class="num">${num(x.aum_last, 0, false)}</td>
-        <td class="num">${(x.weight === null || x.weight === undefined) ? '—' : x.weight.toFixed(1) + '%'}</td>
-        <td class="num ${x.f20pct > 0 ? 'pos' : x.f20pct < 0 ? 'neg' : ''}">${(x.f20pct === null || x.f20pct === undefined) ? '—' : num(x.f20pct, 1) + '%'}</td>
-        <td class="num ${cls(x.premium_last)}">${num(x.premium_last, 0)}</td>
-      </tr>`;
+    const byFam = new Map();
+    for (const x of xs) {
+      if (!byFam.has(x.family)) byFam.set(x.family, []);
+      byFam.get(x.family).push(x);
+    }
+    let fams = [...byFam.keys()];
+    const k = state.sort.key;
+    if (NUMERIC[k]) {
+      fams.sort((a, b) => (sumBy(byFam.get(a), k) - sumBy(byFam.get(b), k)) * state.sort.dir);
+    } else {
+      fams.sort((a, b) => FAM_SEQ.indexOf(a) - FAM_SEQ.indexOf(b));
+    }
+
+    const dShort = latest.date.slice(5);
+    const thead = '<thead><tr>' + COLS.map(([key, label]) =>
+      `<th data-k="${key}"${key === 'spark' ? ' class="col-spark"' : ''}` +
+      `${key === 'spark' ? ` >${dShort} 分时` : `>${label}`}</th>`).join('') + '</tr></thead>';
+
+    $('#etfFams').innerHTML = fams.map(fam => {
+      const g = byFam.get(fam);
+      const open = state.openFams.has(fam);
+      const body = g.map(x => {
+        const w = Math.min(100, Math.abs(x.flow20 || 0) / maxAbs20 * 100);
+        return `<tr class="etf-row">
+          <td><span class="code">${x.code}</span></td>
+          <td><span class="etf-name">${x.name}</span></td>
+          <td class="col-spark">${spark(x)}</td>
+          <td class="num">${num(x.shares_last, 1, false)}</td>
+          <td class="num ${cls(x.flow_last)}">${num(x.flow_last, 2)}</td>
+          <td class="num ${cls(x.flow5)}">${num(x.flow5, 1)}</td>
+          <td class="num ${cls(x.flow20)} bar-cell ${x.flow20 < 0 ? 'neg' : ''}" style="--w:${w}%"><span>${num(x.flow20, 1)}</span></td>
+          <td class="num ${cls(x.flow_ytd)}">${num(x.flow_ytd, 1)}</td>
+          <td class="num">${num(x.aum_last, 0, false)}</td>
+          <td class="num">${(x.weight === null || x.weight === undefined) ? '—' : x.weight.toFixed(1) + '%'}</td>
+          <td class="num ${x.f20pct > 0 ? 'pos' : x.f20pct < 0 ? 'neg' : ''}">${(x.f20pct === null || x.f20pct === undefined) ? '—' : num(x.f20pct, 1) + '%'}</td>
+          <td class="num ${cls(x.premium_last)}">${num(x.premium_last, 0)}</td>
+        </tr>`;
+      }).join('');
+      return `<section class="fam${open ? ' open' : ''}" data-fam="${fam}">
+        ${famHead(fam, g, open)}
+        <div class="fam-body"${open ? '' : ' hidden'}>
+          <div class="table-wrap"><table>${thead}<tbody>${body}</tbody></table></div>
+        </div>
+      </section>`;
     }).join('');
+
+    const btn = $('#famToggleAll');
+    if (btn) {
+      const allOpen = fams.every(f => state.openFams.has(f));
+      btn.textContent = allOpen ? '全部收起' : '展开全部';
+    }
   }
+
+  function toggleFam(fam) {
+    const el = document.querySelector(`.fam[data-fam="${fam}"]`);
+    const isOpen = state.openFams.has(fam);
+    if (isOpen) state.openFams.delete(fam); else state.openFams.add(fam);
+    if (el) {
+      el.classList.toggle('open', !isOpen);
+      el.querySelector('.fam-head').setAttribute('aria-expanded', String(!isOpen));
+      el.querySelector('.fam-body').hidden = isOpen;
+    }
+    const btn = $('#famToggleAll');
+    if (btn) btn.textContent = [...document.querySelectorAll('.fam')].every(f => f.classList.contains('open')) ? '全部收起' : '展开全部';
+  }
+
   renderTable();
 
-  $$('#etfTable th').forEach(th => {
-    if (!th.dataset.k) return;              // 「昨日分时」等纯展示列不参与排序
-    th.addEventListener('click', () => {
+  // 品种头与表头排序都用事件委托：内容会被整块重建
+  $('#etfFams').addEventListener('click', e => {
+    const head = e.target.closest('.fam-head');
+    if (head) { toggleFam(head.dataset.fam); return; }
+    const th = e.target.closest('th[data-k]');
+    if (th && th.dataset.k !== 'spark') {
       const k = th.dataset.k;
       state.sort = { key: k, dir: state.sort.key === k ? -state.sort.dir : -1 };
       renderTable();
-    });
+    }
   });
-  $$('#tierSeg button').forEach(b => b.addEventListener('click', () => {
-    $$('#tierSeg button').forEach(x => x.classList.remove('on'));
-    b.classList.add('on'); state.tier = b.dataset.t; renderTable();
-  }));
+  const tgl = $('#famToggleAll');
+  if (tgl) tgl.addEventListener('click', () => {
+    const all = [...document.querySelectorAll('.fam')];
+    const open = all.every(f => f.classList.contains('open'));
+    all.forEach(f => {
+      const fam = f.dataset.fam;
+      if (open) state.openFams.delete(fam); else state.openFams.add(fam);
+    });
+    renderTable();
+  });
 
   /* ---------------- controls ---------------- */
   $$('#rangeSeg button').forEach(b => b.addEventListener('click', () => {
