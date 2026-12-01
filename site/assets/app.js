@@ -121,7 +121,7 @@
       <label>${k.label}</label>
       <div class="v ${cls(k.v)}">${k.v === null || k.v === undefined ? '—'
         : (k.noPlus ? (k.v > 0 ? '+' : k.v < 0 ? '−' : '') + Math.abs(k.v).toLocaleString('zh-CN')
-                    : (k.v > 0 ? '+' : '') + Math.abs(k.v).toLocaleString('zh-CN', {minimumFractionDigits:1, maximumFractionDigits:1}))}<small>${k.unit}</small></div>
+                    : (k.v > 0 ? '+' : k.v < 0 ? '−' : '') + Math.abs(k.v).toLocaleString('zh-CN', {minimumFractionDigits:1, maximumFractionDigits:1}))}<small>${k.unit}</small></div>
       <div class="sub"><span>${k.sub}</span></div>
       ${k.daily5 ? `<div class="k5" aria-label="近5个交易日逐日净申购">${k.daily5.map((x, j) => {
         const v = x.v;
