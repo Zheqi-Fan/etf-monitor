@@ -87,7 +87,28 @@
   </section>
 
   <div class="kpi-caption"><span>核心指标</span><b id="kpiDate">—</b></div>
-  <section class="kpis" id="kpis" aria-label="核心指标"></section>
+  <section class="dash-card" aria-label="核心指标与每日估算净申赎">
+    <div class="kpis" id="kpis"></div>
+    <div class="dash-main">
+      <div class="dash-head">
+        <div>
+          <h3>每日估算净申赎（监控组合合计） <span>亿元</span></h3>
+          <p class="desc">柱＝单日净流入（左轴，红正绿负）；线＝累计净流入（右轴，2018 年以来累计）。虚线为汇金／政策关键事件；<b>20 日滚动默认隐藏，点图例可打开</b>。</p>
+        </div>
+        <div class="controls">
+          <div class="seg" id="rangeSeg">
+            <button data-r="1y">近1年</button>
+            <button data-r="3y">近3年</button>
+            <button data-r="2021" class="on">2021起</button>
+            <button data-r="all">全部</button>
+          </div>
+          <label class="switch"><input type="checkbox" id="evtToggle" checked>事件</label>
+        </div>
+      </div>
+      <div id="chartMain" class="chart main" role="img" aria-label="每日估算净申赎：柱为单日净流入（红正绿负），线为累计净流入"></div>
+      <div class="chart-note"><i></i>灰色阴影为 ETF 代理“低信号期”（2018-01 至 2023-10-22）：该阶段相关机构主要增持个股与银行股权，ETF 份额变化的信息量很低。</div>
+    </div>
+  </section>
 
   <section class="verify" aria-label="三重验证">
     <div class="verify-head">
@@ -119,7 +140,8 @@
     <b>新手看这里：</b>柱子是单日净流入（红色＝净申购，绿色＝净赎回），蓝线是 2018 年以来的累计净流入；20 日滚动趋势默认隐藏，需要时点右上角图例打开。
     真正的主信号是 <b>近 20 日净流入</b>——单日噪声大，20 日能对齐“一周到一个月”的救市节奏。
     <br><b>口径：</b>单日＝最新一个已有份额数据的交易日；5 日 / 20 日＝最近 5 / 20 个交易日净申购之和，不是日均。
-    “上期”＝紧邻的上一 5 日窗口（如当前 11-11~11-17，上期为 11-04~11-10），不是上一日。
+    近 5 日卡下方逐日列出这 5 天，条形长度按 5 日内最大值等比——合计是 733 亿还是 −733 亿不重要，
+    重要的是<b>被哪一天拉起来的</b>（如 11-25 单日 +458 亿占了七成，那就不是持续流入）。
   </div>
 
   <div class="scope" aria-label="统计范围">
@@ -164,26 +186,6 @@
       <span>溢价 = 现价 / IOPV − 1，按昨日规模加权；IOPV 是盘中估算净值，与官方净值略有差异。</span>
       <span>数据源：腾讯行情 qt.gtimg.cn · 基准：fetch_intraday.py 每日更新的 20 日同时刻均值</span>
     </div>
-  </section>
-
-  <section class="panel">
-    <div class="panel-head">
-      <div>
-        <h2>每日估算净申赎（监控组合合计） <span>亿元</span></h2>
-        <p class="desc">柱＝单日净流入（左轴，红正绿负）；线＝累计净流入（右轴）。虚线为汇金／政策关键事件；<b>20 日滚动默认隐藏，点图例可打开</b>。拖动底部滑块可缩放区间。</p>
-      </div>
-      <div class="controls">
-        <div class="seg" id="rangeSeg">
-          <button data-r="1y">近1年</button>
-          <button data-r="3y">近3年</button>
-          <button data-r="2021" class="on">2021起</button>
-          <button data-r="all">全部</button>
-        </div>
-        <label class="switch"><input type="checkbox" id="evtToggle" checked>事件</label>
-      </div>
-    </div>
-    <div id="chartMain" class="chart main" role="img" aria-label="每日估算净申赎：柱为单日净流入（红正绿负），线为累计净流入"></div>
-    <div class="chart-note"><i></i>灰色阴影为 ETF 代理“低信号期”（2018-01 至 2023-10-22）：该阶段相关机构主要增持个股与银行股权，ETF 份额变化的信息量很低。</div>
   </section>
 
   <div class="grid-2 equal">

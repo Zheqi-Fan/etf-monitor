@@ -157,6 +157,28 @@ h1 em{font-style:normal;color:var(--red-2);text-shadow:0 2px 18px rgba(0,0,0,.35
 .kpi .k5b s.pos{background:rgba(199,0,11,.42)}
 .kpi .k5b s.neg{background:rgba(13,122,99,.42)}
 .kpi .spark{height:34px;margin:auto -6px -4px}
+
+/* ---- 核心指标 + 主图：合成一张概览卡 ---- */
+.dash-card{
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:var(--shadow);padding:15px 15px 11px;margin-bottom:16px;
+}
+.dash-card .kpis{grid-template-columns:repeat(5,1fr);margin-bottom:0}
+.dash-card .kpi{box-shadow:none;background:#fcfcfe;border-color:var(--line-2)}
+.dash-card .kpi.accent{background:#fffafb}
+.dash-card .kpi .k5{margin:auto -2px 0}
+.dash-main{margin-top:15px;padding-top:13px;border-top:1px solid var(--line-2)}
+.dash-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px 18px;flex-wrap:wrap}
+.dash-head h3{
+  margin:0;font-size:15px;font-weight:650;color:var(--navy);letter-spacing:.01em;
+  display:flex;align-items:baseline;gap:7px;
+}
+.dash-head h3 span{font-size:11.5px;font-weight:400;color:var(--faint)}
+.dash-head .desc{margin:5px 0 0;font-size:11.5px;color:var(--muted);line-height:1.65;max-width:76ch}
+.dash-head .controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dash-main .chart.main{height:400px;margin-top:4px}
+@media (max-width:1100px){.dash-card .kpis{grid-template-columns:repeat(3,1fr)}}
+
 .panel{
   background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
   box-shadow:var(--shadow);padding:20px 22px;margin-bottom:16px;

@@ -103,7 +103,10 @@
   const kpis = [
     { label: '当日估算净流入', v: latest.flow, unit: '亿元', sub: latest.date,
       tip: '最新一个已有份额数据的交易日。份额盘后才公布，所以最新交易日通常比行情晚一天。' },
-    { label: '近 5 日累计', v: latest.flow5, unit: '亿元', sub: '估算净申赎', tip: '最近 5 个交易日净申购之和。' },
+    { label: '近 5 日累计', v: latest.flow5, unit: '亿元', sub: cur5Range,
+      daily5: last5.map((d, j) => ({ d, v: D.total.flow[idx - 4 + j] })),
+      daily5max: Math.max(1, ...last5.map((d, j) => Math.abs(D.total.flow[idx - 4 + j] || 0))),
+      tip: '近5日＝最近 5 个交易日（' + cur5Range + '）合计；下方为逐日净申购，条形长度按 5 日内最大值等比。' },
     { label: '近 20 日累计', v: latest.flow20, unit: '亿元', sub: '估算净申赎', accent: true,
       tip: '最近 20 个交易日净申购之和，是主信号；分位 ' + pctTxt(latest.rank20) + '。' },
     { label: '监控组合规模', v: latest.aum, unit: '亿元',
@@ -120,6 +123,14 @@
         : (k.noPlus ? (k.v > 0 ? '+' : k.v < 0 ? '−' : '') + Math.abs(k.v).toLocaleString('zh-CN')
                     : (k.v > 0 ? '+' : '') + Math.abs(k.v).toLocaleString('zh-CN', {minimumFractionDigits:1, maximumFractionDigits:1}))}<small>${k.unit}</small></div>
       <div class="sub"><span>${k.sub}</span></div>
+      ${k.daily5 ? `<div class="k5" aria-label="近5个交易日逐日净申购">${k.daily5.map((x, j) => {
+        const v = x.v;
+        const txt = (v === null || v === undefined || Number.isNaN(v))
+          ? '—'
+          : (v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
+        const w = Math.round(Math.abs(v || 0) / k.daily5max * 100);
+        return `<div class="k5c${j === 4 ? ' last' : ''}" title="${x.d} 净申购 ${num(v, 2)} 亿元"><i>${x.d.slice(5)}</i><b class="${cls(v)}">${txt}</b><span class="k5b"><s class="${cls(v)}" style="--w:${w}%"></s></span></div>`;
+      }).join('')}</div>` : ''}
     </div>`).join('');
 
   const charts = [];
