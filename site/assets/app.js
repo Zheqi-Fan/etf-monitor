@@ -28,9 +28,7 @@
   $('#asof').textContent = latest.date;
   $('#generated').textContent = D.meta.generated_at;
   $('#footTime').textContent = D.meta.generated_at;
-  $('#coverCount').textContent = D.meta.n_etf;
   $('#kpiDate').textContent = latest.date + ' 收盘';
-  $('#rangeText').textContent = D.meta.start.slice(0, 7).replace('-', '.') + ' 至今';
 
   $('#sig20').textContent = num(latest.flow20, 1);
   const prev20 = D.total.flow20[idx - 20];
