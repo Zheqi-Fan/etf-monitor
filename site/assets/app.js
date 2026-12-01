@@ -98,31 +98,28 @@
   const fmtRange = a => a.length ? a[0].slice(5) + '~' + a[a.length - 1].slice(5) : '—';
   const cur5Range = fmtRange(last5);
   const prev5Range = fmtRange(prev5);
+  const DV = window.DERIV_DATA || null;
+  const citic = DV && DV.citic ? DV.citic : null;
   const kpis = [
-    { label: '最新单日净申购', v: latest.flow, unit: '亿', sub: latest.date + ' 收盘 · 前一日 ' + num(D.total.flow[idx - 1], 1), tip: '最新一个已有份额数据的交易日；今天的数据要等收盘后发布。' },
-    { label: '近 5 日累计', v: latest.flow5, unit: '亿', range: cur5Range,
-      sub: '上期 ' + prev5Range + ' ' + num(D.total.flow5[idx - 5], 1),
-      daily5: last5.map((d, j) => ({ d, v: D.total.flow[idx - 4 + j] })),
-      daily5max: Math.max(1, ...last5.map((d, j) => Math.abs(D.total.flow[idx - 4 + j] || 0))),
-      tip: '近5日=最近5个交易日（' + cur5Range + '）合计；下方为逐日净申购，条形长度按5日内最大值等比；上期=前一个5日窗口（' + prev5Range + '），不是上一日。' },
-    { label: '近 20 日累计', v: latest.flow20, unit: '亿', sub: '分位 ' + pctTxt(latest.rank20), accent: true, tip: '最近 20 个交易日净申购之和，是主信号。' },
-    { label: '今年以来', v: latest.ytd, unit: '亿', sub: latest.date.slice(0,4) + ' 年初至今', tip: '当年 1 月 1 日至最新交易日的累计净申购。' },
+    { label: '当日估算净流入', v: latest.flow, unit: '亿元', sub: latest.date,
+      tip: '最新一个已有份额数据的交易日。份额盘后才公布，所以最新交易日通常比行情晚一天。' },
+    { label: '近 5 日累计', v: latest.flow5, unit: '亿元', sub: '估算净申赎', tip: '最近 5 个交易日净申购之和。' },
+    { label: '近 20 日累计', v: latest.flow20, unit: '亿元', sub: '估算净申赎', accent: true,
+      tip: '最近 20 个交易日净申购之和，是主信号；分位 ' + pctTxt(latest.rank20) + '。' },
+    { label: '监控组合规模', v: latest.aum, unit: '亿元',
+      sub: num(latest.shares, 0, false) + ' 亿份', tip: '16 只监控 ETF 的合计规模与份额。' },
+    { label: '中信期货净空头变动', v: citic ? citic.chg : null, unit: '手',
+      sub: citic ? citic.date + ' 四品种合计' : '衍生品数据缺失', noPlus: true,
+      tip: '中信期货(代客) 在 IF/IH/IC/IM 上的净空头（空单−多单）相对上一交易日的变动。负值＝净空头减少＝对冲盘在撤。' },
   ];
 
-  $('#kpis').innerHTML = kpis.map((k, i) => `
+  $('#kpis').innerHTML = kpis.map(k => `
     <div class="kpi ${k.accent ? 'accent' : ''}" title="${k.tip || ''}">
-      <label>${k.label}${k.range ? `<span class="krange">${k.range}</span>` : ''}<span class="mono" style="color:var(--faint)">${k.unit}</span></label>
-      <div class="v ${cls(k.v)}">${num(k.v, 1)}</div>
+      <label>${k.label}</label>
+      <div class="v ${cls(k.v)}">${k.v === null || k.v === undefined ? '—'
+        : (k.noPlus ? (k.v > 0 ? '+' : k.v < 0 ? '−' : '') + Math.abs(k.v).toLocaleString('zh-CN')
+                    : (k.v > 0 ? '+' : '') + Math.abs(k.v).toLocaleString('zh-CN', {minimumFractionDigits:1, maximumFractionDigits:1}))}<small>${k.unit}</small></div>
       <div class="sub"><span>${k.sub}</span></div>
-      ${k.daily5 ? `<div class="k5" aria-label="近5个交易日逐日净申购">${k.daily5.map((x, j) => {
-        const v = x.v;
-        const txt = (v === null || v === undefined || Number.isNaN(v))
-          ? '—'
-          : (v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
-        const tip = `${x.d} 净申购 ${num(v, 1)} 亿`;
-        const w = Math.round(Math.abs(v || 0) / k.daily5max * 100);
-        return `<div class="k5c${j === 4 ? ' last' : ''}" title="${tip}"><i>${x.d.slice(5)}</i><b class="${cls(v)}">${txt}</b><span class="k5b"><s class="${cls(v)}" style="--w:${w}%"></s></span></div>`;
-      }).join('')}</div>` : ''}
     </div>`).join('');
 
   const charts = [];
@@ -197,11 +194,14 @@
     const dates = slice(D.dates, i0);
     const flow = slice(D.total.flow, i0);
     const cum = slice(D.total.cum, i0);
-    const evts = state.events ? D.meta.events.filter(e => e.date >= dates[0] && e.date <= dates[dates.length - 1]) : [];
+    const f20 = slice(D.total.flow20, i0);
+    const evts = state.events
+      ? D.meta.events.filter(e => e.date >= dates[0] && e.date <= dates[dates.length - 1]) : [];
 
+    // 事件线：淡虚线，不抢柱子的视觉
     const markLine = {
       silent: true, symbol: 'none', animation: false,
-      lineStyle: { color: 'rgba(168,137,10,.45)', type: 'dashed', width: 1 },
+      lineStyle: { color: 'rgba(168,137,10,.40)', type: 'dashed', width: 1 },
       data: evts.map(e => ({
         xAxis: e.date,
         label: {
@@ -223,95 +223,80 @@
 
     mainChart.setOption({
       animation: false,
-      color: [BLUE, GOLD],
-      grid: [
-        { left: 58, right: 66, top: 46, height: 226 },
-        { left: 58, right: 66, top: 322, height: 106 }
-      ],
+      grid: [{ left: 58, right: 68, top: 46, bottom: 54 }],
       legend: {
-        top: 2, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 18, textStyle: chartText,
-        data: ['累计净申购', '20日滚动净申购']
+        top: 4, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 18, textStyle: chartText,
+        data: ['单日净流入', '累计净流入', '20 日滚动'],
+        selected: { '20 日滚动': false }
       },
       tooltip: {
-        trigger: 'axis', axisPointer: { type: 'cross', label: { backgroundColor: '#000066' } },
+        trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(0,6,40,.04)' } },
         backgroundColor: 'rgba(0,0,45,.95)', borderWidth: 0, padding: [10, 14],
         textStyle: { color: '#e9ecf5', fontSize: 12 },
         formatter: p => {
           const d = p[0].axisValue;
           const i = D.dates.indexOf(d);
           const hs = D.hs300[i], hsPrev = D.hs300[i - 1];
-          const vals = { '累计净申购': D.total.cum[i], '20日滚动净申购': D.total.flow20[i], '单日净申购': D.total.flow[i] };
           const chg = (hs && hsPrev) ? ((hs / hsPrev - 1) * 100).toFixed(2) : null;
-          const out = ['累计净申购', '20日滚动净申购', '单日净申购'].map(name => {
-            const v = vals[name];
-            if (v === null || v === undefined) return '';
-            return `<div style="display:flex;justify-content:space-between;gap:26px;line-height:1.9">
-              <span style="color:#b9bfd6">${name}</span>
-              <b style="font-family:monospace;color:${v >= 0 ? '#ffb9c2' : '#8fe0c5'}">${num(v, 1)} 亿</b></div>`;
-          }).join('');
-          return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:6px">${d}</div>` + out +
-            (chg ? `<div style="margin-top:6px;color:#98a0b4;font-size:11px">沪深300 ${chg > 0 ? '+' : ''}${chg}%</div>` : '');
+          const rows = [
+            ['单日净流入', D.total.flow[i], '亿'],
+            ['累计净流入', D.total.cum[i], '亿'],
+            ['20 日滚动', D.total.flow20[i], '亿'],
+          ].filter(r => r[1] !== null && r[1] !== undefined);
+          return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:6px">${d}</div>`
+            + rows.map(([n, v, u]) => `<div style="display:flex;justify-content:space-between;gap:26px;line-height:1.9">
+                <span style="color:#b9bfd6">${n}</span>
+                <b style="font-family:monospace;color:${v >= 0 ? '#ffb9c2' : '#8fe0c5'}">${num(v, 1)} ${u}</b></div>`).join('')
+            + (chg ? `<div style="margin-top:6px;color:#98a0b4;font-size:11px">沪深300 ${chg > 0 ? '+' : ''}${chg}%</div>` : '');
         }
       },
-      axisPointer: { link: [{ xAxisIndex: 'all' }] },
-      xAxis: [
-        {
-          type: 'category', data: dates, boundaryGap: true, gridIndex: 0,
-          axisLine: { lineStyle: { color: '#e2e4e9' } }, axisTick: { show: false },
-          axisLabel: { show: false }
-        },
-        {
-          type: 'category', data: dates, boundaryGap: true, gridIndex: 1,
-          axisLine: { lineStyle: { color: '#e2e4e9' } }, axisTick: { show: false },
-          axisLabel: { ...chartText, formatter: v => v.slice(2, 7).replace('-', '/'), hideOverlap: true, interval: xInt(dates.length) }
-        }
-      ],
+      xAxis: [{
+        type: 'category', data: dates, boundaryGap: true,
+        axisLine: { lineStyle: { color: '#e2e4e9' } }, axisTick: { show: false },
+        axisLabel: { ...chartText, formatter: v => v.slice(2, 7).replace('-', '/'), hideOverlap: true, interval: xInt(dates.length) }
+      }],
       yAxis: [
         {
-          type: 'value', gridIndex: 0,
-          name: '亿元', nameLocation: 'end', nameGap: 8,
-          nameTextStyle: { ...chartText, fontSize: 10, color: '#a0a7b4', align: 'right' },
+          type: 'value', name: '单日净流入（亿元）', nameLocation: 'end', nameGap: 10,
+          nameTextStyle: { ...chartText, fontSize: 10, color: '#a0a7b4', align: 'left' },
           splitLine: { lineStyle: { color: '#eef0f3' } }, axisLabel: chartText,
           axisLine: { show: false }, axisTick: { show: false }
         },
         {
-          type: 'value', gridIndex: 1,
-          name: '亿元', nameLocation: 'end', nameGap: 8,
-          nameTextStyle: { ...chartText, fontSize: 10, color: '#a0a7b4', align: 'right' },
-          splitLine: { lineStyle: { color: '#eef0f3' } }, axisLabel: chartText,
-          axisLine: { show: false }, axisTick: { show: false }
+          type: 'value', name: '累计净流入（亿元）', nameLocation: 'end', nameGap: 10,
+          position: 'right', splitLine: { show: false },
+          nameTextStyle: { ...chartText, fontSize: 10, color: BLUE, align: 'right' },
+          axisLabel: { ...chartText, color: BLUE }, axisLine: { show: false }, axisTick: { show: false }
         }
       ],
       dataZoom: [
-        { type: 'inside', xAxisIndex: [0, 1], start: 0, end: 100 },
-        ...(wide ? [{ type: 'slider', xAxisIndex: [0, 1], height: 14, bottom: 10, borderColor: 'transparent', backgroundColor: '#f5f6fa', fillerColor: 'rgba(0,0,102,.10)', handleStyle: { color: '#9aa3c4' }, textStyle: { color: '#a0a7b4', fontSize: 10 } }] : [])
+        { type: 'inside', xAxisIndex: [0], start: 0, end: 100 },
+        ...(wide ? [{ type: 'slider', xAxisIndex: [0], height: 16, bottom: 12,
+          borderColor: 'transparent', backgroundColor: '#f5f6fa',
+          fillerColor: 'rgba(0,0,102,.10)', handleStyle: { color: '#9aa3c4' },
+          textStyle: { color: '#a0a7b4', fontSize: 10 } }] : [])
       ],
       series: [
         {
-          name: '累计净申购', type: 'line', xAxisIndex: 0, yAxisIndex: 0, data: cum, symbol: 'none',
-          lineStyle: { width: 2.2, color: BLUE }, z: 5,
-          areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(0,0,102,.16)' }, { offset: 1, color: 'rgba(0,0,102,0)' }]) },
-          endLabel: {
-            show: true, distance: 6, fontSize: 11, fontWeight: 600,
-            color: BLUE, fontFamily: 'monospace',
-            formatter: p => num(p.value, 0, false)
-          },
-          markLine: {
-            silent: true, symbol: 'none', animation: false,
-            lineStyle: { color: 'rgba(0,6,40,.10)', width: 1 },
-            data: [{ yAxis: 0, label: { show: false } }, ...markLine.data]
-          },
-          markArea
+          name: '单日净流入', type: 'bar', yAxisIndex: 0, data: flow,
+          barMaxWidth: 9, z: 3,
+          itemStyle: { color: p => (p.value >= 0 ? RED : GREEN), borderRadius: [1, 1, 0, 0] },
+          markLine, markArea
         },
         {
-          name: '20日滚动净申购', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, data: slice(D.total.flow20, i0), barMaxWidth: 5,
-          itemStyle: { color: p => p.value >= 0 ? 'rgba(199,0,11,.82)' : 'rgba(13,122,99,.78)', borderRadius: p => p.value >= 0 ? [2, 2, 0, 0] : [0, 0, 2, 2] },
-          markLine: {
-            silent: true, symbol: 'none', animation: false,
-            lineStyle: { color: 'rgba(0,6,40,.10)', width: 1 },
-            label: { show: false },
-            data: [{ yAxis: 0 }]
+          name: '累计净流入', type: 'line', yAxisIndex: 1, data: cum,
+          symbol: 'circle', symbolSize: 5, showSymbol: false, z: 6,
+          emphasis: { scale: 1.6, itemStyle: { color: BLUE } },
+          lineStyle: { width: 2.2, color: BLUE }, itemStyle: { color: BLUE },
+          endLabel: {
+            show: true, distance: 6, fontSize: 11, fontWeight: 600, color: BLUE,
+            fontFamily: 'monospace', formatter: p => num(p.value, 0, false)
           }
+        },
+        {
+          name: '20 日滚动', type: 'line', yAxisIndex: 0, data: f20,
+          symbol: 'none', z: 4,
+          lineStyle: { width: 1.6, color: GOLD, type: 'dashed' }
         }
       ]
     }, true);

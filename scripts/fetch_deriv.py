@@ -117,12 +117,18 @@ def build_crowding(payload):
     core = [e for e in payload["etfs"] if e.get("tier") == 1]
     frames, meta = [], []
     for e in core:
-        try:
-            df = ds.fetch_margin(e["code"], e["ex"], START)
-        except Exception as ex:
-            print(f"   [crowd] {e['code']} 两融抓取失败 {str(ex)[:60]}")
-            continue
-        if not len(df):
+        df = None
+        for attempt in range(3):
+            try:
+                df = ds.fetch_margin(e["code"], e["ex"], START)
+                if len(df):
+                    break
+            except Exception as ex:
+                if attempt == 2:
+                    print(f"   [crowd] {e['code']} 两融抓取失败 {str(ex)[:60]}")
+            time.sleep(2 + 3 * attempt)
+        if df is None or not len(df):
+            print(f"   [crowd] {e['code']} 两融无数据，跳过")
             continue
         f = df[["date", "rzye", "rqye"]].copy()
         f["code"] = e["code"]
@@ -153,9 +159,11 @@ def build_crowding(payload):
     else:
         agg["mkt_rzye"] = None
 
-    # 个股截面（最新一天）
-    last_day = agg["date"].iloc[-1]
-    snap = long[long["date"] == last_day].groupby("code", as_index=False)[["rzye_yi", "rqye_yi"]].sum()
+    # 个股截面：两融是 T+1 表，各 ETF 入库时间参差，取各自最新一条，
+    # 否则个别产品晚一天就会把整个截面裁成只剩几只。
+    last_day = long["date"].max()
+    snap = (long.sort_values("date").groupby("code").tail(1)
+                .groupby("code", as_index=False)[["rzye_yi", "rqye_yi"]].sum())
     rows = []
     for e in meta:
         row = snap[snap["code"] == e["code"]]
@@ -172,6 +180,62 @@ def build_crowding(payload):
         })
     rows.sort(key=lambda x: -(x["rz"] or 0))
     return {"series": agg, "etfs": rows, "asof": last_day}
+
+
+def build_citic_net_short(days=40):
+    """中信期货(代客) 在 IF/IH/IC/IM 上的净空头（空单−多单，手），及日变动。
+
+    来源 Tushare fut_holding（中金所会员持仓排名）。只取股指四品种，
+    过滤掉国债期货（T/TF/TL/TS）与期权（IO），否则口径会混。
+    """
+    import pandas as pd
+    cache = os.path.join(DATA, "raw", "citic_net_short.csv")
+    hist = pd.DataFrame()
+    if os.path.exists(cache):
+        hist = pd.read_csv(cache)
+    last = hist["date"].max() if len(hist) else "2018-01-01"
+    start = (pd.to_datetime(last) - pd.Timedelta(days=10)).strftime("%Y%m%d")
+    rows = {}
+    # 逐日抓（fut_holding 需要 trade_date + exchange，且 symbol 过滤不生效）
+    from datetime import date as _d, timedelta as _td
+    d = _d.today()
+    while d.strftime("%Y%m%d") >= start:
+        if d.weekday() < 5:
+            try:
+                df = ts._query("fut_holding",
+                               {"trade_date": d.strftime("%Y%m%d"), "exchange": "CFFEX"},
+                               "trade_date,symbol,broker,long_hld,short_hld")
+                if len(df):
+                    for c in ("long_hld", "short_hld"):
+                        df[c] = pd.to_numeric(df[c], errors="coerce")
+                    g = df[(df["broker"] == "中信期货(代客)")
+                           & df["symbol"].str[:2].isin(["IF", "IH", "IC", "IM"])]
+                    g = g.dropna(subset=["long_hld", "short_hld"])
+                    if len(g):
+                        rows[d.strftime("%Y-%m-%d")] = int((g["short_hld"] - g["long_hld"]).sum())
+            except Exception:
+                pass
+            time.sleep(0.35)
+        d -= _td(days=1)
+        if len(rows) >= days:
+            break
+    if not rows:
+        return None
+    new = pd.DataFrame({"date": list(rows), "net_short": list(rows.values())})
+    out = pd.concat([hist, new], ignore_index=True).drop_duplicates("date").sort_values("date")
+    out = out.tail(500)
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
+    out.to_csv(cache, index=False)
+    if len(out) < 2:
+        return None
+    cur, prev = out.iloc[-1], out.iloc[-2]
+    print(f"  中信期货净空头 {cur['date']} {int(cur['net_short']):+d} 手，"
+          f"较 {prev['date']} {int(cur['net_short'] - prev['net_short']):+d} 手")
+    return {
+        "date": cur["date"], "net_short": int(cur["net_short"]),
+        "prev_date": prev["date"], "chg": int(cur["net_short"] - prev["net_short"]),
+        "series": {"dates": out["date"].tolist(), "values": out["net_short"].astype(int).tolist()},
+    }
 
 
 def main():
@@ -196,6 +260,13 @@ def main():
     print("[2/2] 两融与持仓 …")
     crowd = build_crowding(payload)
 
+    print("[额外] 中信期货股指净空头 …")
+    try:
+        citic = build_citic_net_short()
+    except Exception as e:
+        citic = None
+        print(f"  失败（不影响其它数据）：{str(e)[:80]}")
+
     dates = sorted({d for s in basis.values() for d in s["date"]}) if basis else []
     doc = {
         "meta": {
@@ -213,6 +284,7 @@ def main():
             "next": [s.set_index("date")["next_ann"].get(d) for d in dates],
         } for p, s in basis.items()},
         "latest_basis": {p: s.iloc[-1].to_dict() for p, s in basis.items()},
+        "citic": citic,
     }
 
     if crowd is not None:

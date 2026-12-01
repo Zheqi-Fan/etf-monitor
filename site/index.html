@@ -116,7 +116,7 @@
   </section>
 
   <div class="tip">
-    <b>新手看这里：</b>上线是 2018 年以来的累计净申购，下线是 20 日滚动净流入；红色＝净申购，绿色＝净赎回。
+    <b>新手看这里：</b>柱子是单日净流入（红色＝净申购，绿色＝净赎回），蓝线是 2018 年以来的累计净流入；20 日滚动趋势默认隐藏，需要时点右上角图例打开。
     真正的主信号是 <b>近 20 日净流入</b>——单日噪声大，20 日能对齐“一周到一个月”的救市节奏。
     <br><b>口径：</b>单日＝最新一个已有份额数据的交易日；5 日 / 20 日＝最近 5 / 20 个交易日净申购之和，不是日均。
     “上期”＝紧邻的上一 5 日窗口（如当前 11-11~11-17，上期为 11-04~11-10），不是上一日。
@@ -168,8 +168,8 @@
   <section class="panel">
     <div class="panel-head">
       <div>
-        <h2>累计净申购与 20 日滚动净流入 <span>亿元</span></h2>
-        <p class="desc">上线＝累计净申购（左轴）；下线＝20 日滚动净流入（主信号）。虚线为汇金／政策关键事件；点击图例可隐藏系列，拖动底部滑块可缩放。</p>
+        <h2>每日估算净申赎（监控组合合计） <span>亿元</span></h2>
+        <p class="desc">柱＝单日净流入（左轴，红正绿负）；线＝累计净流入（右轴）。虚线为汇金／政策关键事件；<b>20 日滚动默认隐藏，点图例可打开</b>。拖动底部滑块可缩放区间。</p>
       </div>
       <div class="controls">
         <div class="seg" id="rangeSeg">
@@ -181,7 +181,7 @@
         <label class="switch"><input type="checkbox" id="evtToggle" checked>事件</label>
       </div>
     </div>
-    <div id="chartMain" class="chart tall" role="img" aria-label="累计净申购与20日滚动净流入组合图，红色为净申购，绿色为净赎回"></div>
+    <div id="chartMain" class="chart main" role="img" aria-label="每日估算净申赎：柱为单日净流入（红正绿负），线为累计净流入"></div>
     <div class="chart-note"><i></i>灰色阴影为 ETF 代理“低信号期”（2018-01 至 2023-10-22）：该阶段相关机构主要增持个股与银行股权，ETF 份额变化的信息量很低。</div>
   </section>
 
@@ -348,6 +348,7 @@
 <script src="assets/vendor/plotly-basic.min.js"></script>
 <script src="data/dashboard_data.js"></script>
 <script src="data/intraday_data.js"></script>
+<script src="data/deriv_data.js"></script>
 <script src="data/status.js"></script>
 <script src="assets/app.js"></script>
 <script src="assets/realtime.js"></script>
