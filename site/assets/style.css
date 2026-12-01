@@ -753,3 +753,7 @@ tr.etf-row.dim td{opacity:.92}
   .mseg:first-child{border-top:0}
   .mseg b{font-size:20px}
 }
+
+/* 一行一张图：纵向堆叠，替代原来的两列 grid */
+.rows{display:flex;flex-direction:column;gap:16px}
+.rows>*{min-width:0}

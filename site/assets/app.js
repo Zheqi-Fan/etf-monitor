@@ -9,10 +9,6 @@
   const latest = D.latest;
 
   const RED = '#c7000b', GREEN = '#0d7a63', BLUE = '#000066', GOLD = '#a8890a';
-  const FAM_COLORS = {
-    '沪深300': '#000066', '上证50': '#1a1ab8', '中证500': '#5b7cc4',
-    '中证1000': '#8a8f9e', '创业板': '#0d7a63', '科创50': '#9c7f00'
-  };
 
   function num(v, d = 1, sign = true) {
     if (v === null || v === undefined || Number.isNaN(v)) return '—';
@@ -380,7 +376,7 @@
     }, config || {}));
   }
 
-  /* 页面顶部 1年/3年/2021起/全部 按钮 → 统一改四张图的区间 */
+  /* 页面顶部 区间按钮 → 同步 Plotly 图（托底强度）的可视窗口 */
   function plSetRange() {
     const win = plWin();
     Object.keys(PL).forEach(k => {
@@ -390,66 +386,6 @@
       Plotly.relayout(c.gd, upd);
     });
   }
-
-  /* ---------------- 分指数 ---------------- */
-  function plotFamily() {
-    const names = D.meta.families;
-    const traces = names.map(f => ({
-      x: D.dates, y: D.family_cum[f], type: 'scatter', mode: 'lines', name: f,
-      line: { width: 1.7, color: FAM_COLORS[f] || '#8f97b8' },
-      hovertemplate: f + ' %{y:,.1f} 亿<extra></extra>'
-    }));
-    plPlot('family', $('#chartFamily'), traces, plLayout({ yTitle: '亿元' }));
-  }
-
-  /* ---------------- 核心池份额 vs 沪深300 ---------------- */
-  function plotShares() {
-    const lay = plLayout({ yTitle: '亿份' });
-    lay.yaxis2 = {
-      overlaying: 'y', side: 'right', showgrid: false, zeroline: false,
-      tickfont: { size: 10 }, automargin: true,
-      title: { text: '沪深300', font: { size: 10, color: '#a0a7b4' }, standoff: 4 }
-    };
-    // 右轴放沪深300，但顶部按钮与图例已经占位，所以只让左轴 automargin
-    lay.yaxis.automargin = true;
-    const traces = [
-      {
-        x: D.dates, y: D.total.shares, type: 'scatter', mode: 'lines', name: '核心池份额',
-        line: { width: 2, color: BLUE }, hovertemplate: '核心池份额 %{y:,.0f} 亿份<extra></extra>'
-      },
-      {
-        x: D.dates, y: D.hs300, type: 'scatter', mode: 'lines', name: '沪深300', yaxis: 'y2',
-        line: { width: 1.4, color: '#8f97b8', dash: 'dash' },
-        hovertemplate: '沪深300 %{y:,.0f}<extra></extra>'
-      }
-    ];
-    plPlot('shares', $('#chartShares'), traces, lay);
-  }
-
-  /* ---------------- 规模变动拆解：申购 vs 净值 ---------------- */
-  // 规模 = 份额 × 净值，所以规模变化 = 申购贡献 + 净值涨跌贡献。
-  // 这是恒等式：净值项直接用「规模变化 − 申购」得出，不引入任何假设。
-  (function renderScaleSplit() {
-    const el = $('#scaleSplit');
-    if (!el) return;
-    const aum = D.total.aum, fl = D.total.flow, n = aum.length;
-    function win(w) {
-      const i0 = Math.max(0, n - 1 - w), i1 = n - 1;
-      let f = 0;
-      for (let i = i0 + 1; i <= i1; i++) if (fl[i] != null) f += fl[i];
-      const da = aum[i1] - aum[i0];
-      return { f: f, nav: da - f, da: da };
-    }
-    const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '')
-      + Math.abs(v).toLocaleString('zh-CN', { maximumFractionDigits: 0 });
-    const pc = (a, b) => !b ? '—' : Math.round(Math.abs(a / b) * 100) + '%';
-    const d1 = win(1), d20 = win(20);
-    el.innerHTML =
-      `最新一日规模 <b>${sg(d1.da)} 亿</b> ＝ 申购 <b>${sg(d1.f)} 亿</b> ＋ 净值 <b>${sg(d1.nav)} 亿</b>` +
-      `（净值占 ${pc(d1.nav, d1.da)}）｜近 20 日规模 <b>${sg(d20.da)} 亿</b> ＝ 申购 <b>${sg(d20.f)} 亿</b>` +
-      ` ＋ 净值 <b>${sg(d20.nav)} 亿</b>（申购占 ${pc(d20.f, d20.da)}）。` +
-      `规模上涨不等于有人申购，必须拆开看。`;
-  })();
 
   /* ---------------- 托底强度 ---------------- */
   function rollSum(arr, n) {
@@ -477,21 +413,17 @@
     plPlot('ratio', $('#chartRatio'), traces, plLayout({ yTitle: '‰' }));
   }
 
-  plotFamily();
-  plotShares();
   plotRatio();
 
 
-  /* ---------------- 两市成交额（Plotly：自带区间选择） ---------------- */
-  const turnEl = $('#chartTurnover');
-  // 20 日均值在整条序列上算，不受可视区间影响
+  /* ---------------- 两市成交额（ECharts：与主图同风格） ---------------- */
+  // 20 日均值与环比都在整条序列上算，不受可视区间影响
   const ma20 = D.turnover.map((v, i) => {
     if (i < 19) return null;
-    let s = 0;
-    for (let j = i - 19; j <= i; j++) s += D.turnover[j];
-    return +(s / 20).toFixed(1);
+    let sum = 0;
+    for (let j = i - 19; j <= i; j++) sum += D.turnover[j];
+    return +(sum / 20).toFixed(1);
   });
-  // 环比跟上一个交易日比，首日没有前一天
   const dTurn = D.turnover.map((v, i) => i === 0 ? null : +(v - D.turnover[i - 1]).toFixed(0));
 
   (function fillTurnNote() {
@@ -502,134 +434,85 @@
       + (d == null ? '' : `，环比 ${num(d, 0)} 亿（${num(d / (last - d) * 100, 1)}%）`);
   })();
 
-  let turnGd = null;
-  function turnWin() {
+  const turnChart = mk($('#chartTurnover'), {});
+  function renderTurnover() {
+    const wide = window.innerWidth >= 720;
     const i0 = startIndex(state.range);
-    return [D.dates[i0], D.dates[idx]];
-  }
-
-  function drawTurnover() {
-    if (!turnEl) return;
-    if (!window.Plotly) {
-      turnEl.innerHTML = '<p style="padding:24px;color:#878e9d;font-size:12px">'
-        + 'Plotly 未加载，成交额图不可用。请确认 assets/plotly-basic.min.js 已部署。</p>';
-      return;
-    }
-    const dAbs = Math.max(1, ...dTurn.filter(v => v !== null).map(Math.abs));
-    const barColor = dTurn.map(v => v === null ? 'rgba(0,0,0,0)'
-      : v >= 0 ? 'rgba(199,0,11,.42)' : 'rgba(13,122,99,.42)');
-    const [from, to] = turnWin();
-
-    const layout = {
-      margin: { l: 52, r: 16, t: 78, b: 56 },
-      paper_bgcolor: '#fff', plot_bgcolor: '#fff',
-      font: { family: '-apple-system,PingFang SC,sans-serif', size: 11, color: '#69707f' },
-      // 图例放面板底部的 chart-note 里：顶部要留给区间按钮，窄屏会撞
-      showlegend: false,
-      bargap: 0.15,
-      hovermode: 'x unified',
-      hoverlabel: { bgcolor: 'rgba(0,0,45,.95)', bordercolor: 'rgba(0,0,45,.95)',
-        font: { color: '#e9ecf5', size: 11, family: 'monospace' } },
-      // 上格：成交额；下格：日环比
-      xaxis: {
-        type: 'date', domain: [0, 1], anchor: 'y',
-        range: [from, to],
-        showticklabels: false, showgrid: false, zeroline: false,
-        rangeslider: { visible: false },
-        rangeselector: {
-          buttons: [
-            { count: 1, label: '1M', step: 'month', stepmode: 'backward' },
-            { count: 3, label: '3M', step: 'month', stepmode: 'backward' },
-            { count: 6, label: '6M', step: 'month', stepmode: 'backward' },
-            { count: 1, label: '1Y', step: 'year', stepmode: 'backward' },
-            { count: 3, label: '3Y', step: 'year', stepmode: 'backward' },
-            { step: 'all', label: '全部' }
-          ],
-          x: 1, xanchor: 'right', y: 1.16, yanchor: 'bottom',
-          bgcolor: '#fff', activecolor: '#e8eaf6',
-          bordercolor: '#dfe2ea', borderwidth: 1,
-          font: { size: 10, color: '#5a6072' }
-        }
-      },
-      yaxis: {
-        domain: [0.46, 1], anchor: 'x', automargin: true,
-        gridcolor: '#eef0f3', zeroline: false,
-        title: { text: '亿', font: { size: 10, color: '#a0a7b4' }, standoff: 4 },
-        tickformat: ',.0f', tickfont: { size: 10 }
-      },
-      xaxis2: {
-        type: 'date', domain: [0, 1], anchor: 'y2',
-        range: [from, to],
-        showgrid: false, zeroline: false,
-        tickfont: { size: 10 },
-        rangeslider: {
-          visible: true, thickness: 0.075,
-          bgcolor: '#f7f8fb', bordercolor: '#e6e8ef', borderwidth: 1
-        }
-      },
-      yaxis2: {
-        domain: [0.14, 0.38], anchor: 'x2', automargin: true,
-        gridcolor: '#f3f4f7', zeroline: true, zerolinecolor: '#d7dae3', zerolinewidth: 1,
-        range: [-dAbs, dAbs], tickformat: '~s', nticks: 3, tickfont: { size: 10 },
-        title: { text: 'Δ亿', font: { size: 10, color: '#a0a7b4' }, standoff: 4 }
-      }
-    };
-
-    turnEl.dataset.x2 = '1';
-    plPlot('turnover', turnEl, [
-      {
-        x: D.dates, y: dTurn, type: 'bar', name: '日环比', xaxis: 'x2', yaxis: 'y2',
-        marker: { color: barColor, line: { width: 0 } },
-        hovertemplate: '日环比 %{y:,} 亿<extra></extra>'
-      },
-      {
-        x: D.dates, y: D.turnover, type: 'scatter', mode: 'lines', name: '两市成交额',
-        xaxis: 'x', yaxis: 'y',
-        line: { color: BLUE, width: 1.6, shape: 'linear' },
-        fill: 'tozeroy', fillcolor: 'rgba(0,0,102,.07)',
-        hovertemplate: '成交额 %{y:,} 亿<extra></extra>'
-      },
-      {
-        x: D.dates, y: ma20, type: 'scatter', mode: 'lines', name: '20日均值',
-        xaxis: 'x', yaxis: 'y',
-        line: { color: '#8f97b8', width: 1.2, dash: 'dash' },
-        hovertemplate: '20日均值 %{y:,} 亿<extra></extra>'
-      }
-    ], layout).then(() => {
-      turnGd = turnEl;
-      // xaxis 与 xaxis2 是两套坐标系，Plotly 不会自动联动，这里显式双向镜像
-      bindTurnAxes();
+    const dates = slice(D.dates, i0);
+    const turn = slice(D.turnover, i0);
+    const ma = slice(ma20, i0);
+    const dd = slice(dTurn, i0);
+    // 颜色语义：相对 20 日均值放量/缩量，与「高于/低于基准」对齐
+    const colors = turn.map((v, k) => {
+      const m = ma[k];
+      if (v == null || m == null) return 'rgba(105,112,127,.35)';
+      return v >= m ? 'rgba(199,0,11,.62)' : 'rgba(13,122,99,.58)';
     });
-  }
 
-  function bindTurnAxes() {
-    if (!turnGd || turnGd.dataset.turnBound) return;
-    turnGd.dataset.turnBound = '1';
-    let busy = false;
-    turnGd.on('plotly_relayout', ev => {
-      if (busy) return;
-      const pick = k => {
-        if (ev[k + '.range']) return ev[k + '.range'];
-        if (ev[k + '.range[0]'] !== undefined && ev[k + '.range[1]'] !== undefined) {
-          return [ev[k + '.range[0]'], ev[k + '.range[1]']];
+    turnChart.setOption({
+      animation: false,
+      grid: [{ left: 62, right: 26, top: 46, bottom: 54 }],
+      legend: {
+        top: 4, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 18, textStyle: chartText,
+        data: ['单日成交额', '20 日均值']
+      },
+      tooltip: {
+        trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(0,6,40,.04)' } },
+        backgroundColor: 'rgba(0,0,45,.95)', borderWidth: 0, padding: [10, 14],
+        textStyle: { color: '#e9ecf5', fontSize: 12 },
+        formatter: p => {
+          const d = p[0].axisValue;
+          const i = D.dates.indexOf(d);
+          const v = D.turnover[i], m = ma20[i], dv = dTurn[i];
+          const rel = (v != null && m) ? (v / m - 1) * 100 : null;
+          const row = (n, t, c) => `<div style="display:flex;justify-content:space-between;gap:26px;line-height:1.9">
+              <span style="color:#b9bfd6">${n}</span><b style="font-family:monospace;color:${c || '#e9ecf5'}">${t}</b></div>`;
+          return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:6px">${d}</div>`
+            + row('成交额', v == null ? '—' : num(v, 0, false) + ' 亿')
+            + row('环比', dv == null ? '—' : num(dv, 0) + ' 亿',
+                dv == null ? null : (dv >= 0 ? '#ffb9c2' : '#8fe0c5'))
+            + row('20 日均值', m == null ? '—' : num(m, 0, false) + ' 亿')
+            + (rel == null ? '' : row('相对均值', (rel > 0 ? '+' : '') + rel.toFixed(1) + '%',
+                rel >= 0 ? '#ffb9c2' : '#8fe0c5'));
         }
-        if (ev[k + '.autorange']) return 'auto';
-        return null;
-      };
-      const from = pick('xaxis') !== null ? 'xaxis' : (pick('xaxis2') !== null ? 'xaxis2' : null);
-      if (!from) return;
-      const val = pick(from);
-      const other = from === 'xaxis' ? 'xaxis2' : 'xaxis';
-      if (val === 'auto') return;   // 双击复位：两侧各自回到全量，无需镜像
-      busy = true;
-      const upd = {};
-      upd[other + '.range'] = val;
-      Plotly.relayout(turnGd, upd).then(() => { busy = false; }).catch(() => { busy = false; });
-    });
+      },
+      xAxis: [{
+        type: 'category', data: dates, boundaryGap: true,
+        axisLine: { lineStyle: { color: '#e2e4e9' } }, axisTick: { show: false },
+        axisLabel: { ...chartText, formatter: v => v.slice(2, 7).replace('-', '/'), hideOverlap: true, interval: xInt(dates.length) }
+      }],
+      yAxis: [{
+        type: 'value', name: '成交额（亿元）', nameLocation: 'end', nameGap: 10,
+        nameTextStyle: { ...chartText, fontSize: 10, color: '#a0a7b4', align: 'left' },
+        splitLine: { lineStyle: { color: '#eef0f3' } }, axisLabel: chartText,
+        axisLine: { show: false }, axisTick: { show: false }
+      }],
+      dataZoom: [
+        { type: 'inside', xAxisIndex: [0], start: 0, end: 100 },
+        ...(wide ? [{ type: 'slider', xAxisIndex: [0], height: 16, bottom: 12,
+          borderColor: 'transparent', backgroundColor: '#f5f6fa',
+          fillerColor: 'rgba(0,0,102,.10)', handleStyle: { color: '#9aa3c4' },
+          textStyle: { color: '#a0a7b4', fontSize: 10 } }] : [])
+      ],
+      series: [
+        {
+          name: '单日成交额', type: 'bar', data: turn,
+          barMaxWidth: 8, z: 3,
+          itemStyle: { color: p => colors[p.dataIndex], borderRadius: [1, 1, 0, 0] }
+        },
+        {
+          name: '20 日均值', type: 'line', data: ma,
+          symbol: 'none', z: 6, connectNulls: false,
+          lineStyle: { width: 2.2, color: BLUE },
+          endLabel: {
+            show: true, distance: 6, fontSize: 11, fontWeight: 600, color: BLUE,
+            fontFamily: 'monospace', formatter: p => p.value == null ? '' : num(p.value, 0, false)
+          }
+        }
+      ]
+    }, true);
   }
-
-
-  drawTurnover();
+  renderTurnover();
 
 
   /* ---------------- table ---------------- */
@@ -811,7 +694,7 @@
   $$('#rangeSeg button').forEach(b => b.addEventListener('click', () => {
     $$('#rangeSeg button').forEach(x => x.classList.remove('on'));
     b.classList.add('on'); state.range = b.dataset.r;
-    renderMain(); plSetRange();
+    renderMain(); renderTurnover(); plSetRange();
   }));
   $('#evtToggle').addEventListener('change', e => { state.events = e.target.checked; renderMain(); });
 
