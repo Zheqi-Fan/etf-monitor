@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>国家队 ETF 申购监测 · State Flow</title>
-<meta name="description" content="国家队 ETF 申购监测：用宽基 ETF 份额变动×净值，日频估算中央汇金/证金/国新/诚通等机构借道 ETF 的一级市场净申购（即真正的新钱）。这是代理口径，不等于汇金实际净买入。核心 12 只覆盖 98% 规模。">
+<meta name="description" content="国家队 ETF 申购监测：用宽基 ETF 份额变动×净值，日频估算中央汇金/证金/国新/诚通等机构借道 ETF 的一级市场净申购（即真正的新钱）。这是代理口径，不等于汇金实际净买入。核心 16 只覆盖全部合规宽基。">
 <meta name="theme-color" content="#000066">
 <meta property="og:type" content="website">
 <meta property="og:title" content="国家队 ETF 申购监测 · State Flow">
-<meta property="og:description" content="核心 12 只股票宽基 ETF，日频估算机构一级市场净申购；20 日滚动为主信号，附结构、溢价与历史分位。">
+<meta property="og:description" content="核心 16 只股票宽基 ETF，日频估算机构一级市场净申购；20 日滚动为主信号，附结构、溢价与历史分位。">
 <meta property="og:url" content="https://zheqi-fan.github.io/etf-monitor/">
 <meta property="og:site_name" content="State Flow">
 <meta property="og:locale" content="zh_CN">
@@ -17,7 +17,7 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="国家队 ETF 申购监测 · State Flow">
-<meta name="twitter:description" content="核心 12 只股票宽基 ETF，日频估算机构一级市场净申购；20 日滚动为主信号，附结构、溢价与历史分位。">
+<meta name="twitter:description" content="核心 16 只股票宽基 ETF，日频估算机构一级市场净申购；20 日滚动为主信号，附结构、溢价与历史分位。">
 <meta name="twitter:image" content="https://zheqi-fan.github.io/etf-monitor/assets/preview.png">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
@@ -82,7 +82,7 @@
     <p class="brief-text">
       所谓“国家队”（中央汇金 / 证金 / 国新 / 诚通等）大额进场通常走 ETF <b>一级市场申购</b>，这会直接抬高基金总份额。本页用
       <b>Δ份额 × 净值</b> 日频估算“新钱”规模，并叠加份额、溢价与市场成交校验。<br>
-      只看 <b>股票（指数）宽基 ETF</b> · 核心 <b id="coverCount">12</b> 只覆盖 98% 规模 · <b id="rangeText">2018-01 至今</b>
+      只看 <b>股票（指数）宽基 ETF</b> · 核心 <b id="coverCount">16</b> 只覆盖全部合规宽基 · <b id="rangeText">2018-01 至今</b>
     </p>
   </section>
 
@@ -125,7 +125,7 @@
   <div class="scope" aria-label="统计范围">
     <div><b>统计范围</b><span>股票（指数）ETF</span><em>不含债券 / 商品 / 货币 / QDII</em></div>
     <div><b>宽基口径</b><span>沪深300 · 上证50 · 中证500 · 中证1000 · 科创50 · 创业板</span><em>不含行业 / 主题 / 红利 / 跨境</em></div>
-    <div><b>核心池</b><span>12 只</span><em>覆盖规模 98%；另 3 只同指数/小规模产品仅作扩展；重点池口径，非全市场；核心池以汇金系宽基为主</em></div>
+    <div><b>核心池</b><span>16 只</span><em>6 条宽基下的全部合规产品，覆盖 100%；重点池口径，非全市场；核心池以汇金系宽基为主</em></div>
   </div>
 
   <section class="panel rt-panel" id="rtPanel" hidden>
@@ -189,7 +189,7 @@
     <section class="panel">
       <div class="panel-head">
         <div><h2>分指数 · 累计净流入 <span>亿元</span></h2>
-        <p class="desc">把 12 只 ETF 映射到 6 条宽基指数，避免同指数多产品重复叙事。托底通常沪深300 占绝对多数。<b>下面四张图都可用右上角按钮或底部滑块单独选区间，双击复位。</b></p></div>
+        <p class="desc">把 16 只 ETF 映射到 6 条宽基指数，避免同指数多产品重复叙事。托底通常沪深300 占绝对多数。<b>下面四张图都可用右上角按钮或底部滑块单独选区间，双击复位。</b></p></div>
       </div>
       <div id="chartFamily" class="chart mid" role="img" aria-label="六大宽基指数累计净流入折线图"></div>
     </section>
@@ -228,13 +228,9 @@
     <div class="panel-head">
       <div>
         <h2>核心 ETF 明细 <span id="tblDate"></span></h2>
-        <p class="desc"><b id="sparkDescDate">—</b> 的 5 分钟走势，即当日净申购统计的那一天（虚线＝前一交易日收盘，红涨绿跌），悬停可看开高低收。按 20 日净申购排序；点击表头可切换排序。单位：亿元 / 亿份；5 日、20 日为滚动合计；溢价＝收盘价 / 净值 − 1（非 IOPV）。顶部 KPI 固定核心 10 口径，切换“完整 15”只影响明细表。</p>
+        <p class="desc"><b id="sparkDescDate">—</b> 的 5 分钟走势，即当日净申购统计的那一天（虚线＝前一交易日收盘，红涨绿跌），悬停可看开高低收。按 20 日净申购排序；点击表头可切换排序。单位：亿元 / 亿份；5 日、20 日为滚动合计；溢价＝收盘价 / 净值 − 1（非 IOPV）。6 条宽基下的 16 只合规产品全部纳入，不再区分核心/扩展。</p>
       </div>
       <div class="controls">
-        <div class="seg" id="tierSeg" aria-label="选择口径">
-          <button data-t="core" class="on">核心 10</button>
-          <button data-t="all">完整 15</button>
-        </div>
         <a class="btn" href="data/etf_latest.csv" download>导出 CSV</a>
       </div>
     </div>
@@ -259,7 +255,7 @@
     </div>
     <div class="mobile-hint">左右滑动查看完整表格</div>
     <div class="tbl-foot">
-      <span>核心 12 只＝4 只沪深300 + 上证50 + 2 只中证500 + 2 只中证1000 + 2 只科创50 + 创业板，覆盖完整池 98.4% 规模。扩展 3 只为同指数/小规模产品，不计入总量。同指数多只 ETF 分别统计，结构图按指数聚合，不重复计算。</span>
+      <span>核心 16 只＝4 只沪深300 + 上证50 + 3 只中证500 + 5 只中证1000 + 2 只科创50 + 创业板，6 条宽基下的合规产品全部纳入。同指数多只 ETF 分别统计，结构图按指数聚合，不重复计算。</span>
       <span>金额单位：亿元 · 份额：亿份 · 溢价：bp（收盘价/净值−1） · 数据源：Tushare · 深交所 · 新浪财经 · 东方财富</span>
     </div>
   </section>
@@ -273,7 +269,7 @@
       <a class="subnav-card" href="method.html">
         <span class="sn-num">01 / METHOD</span>
         <b>技术细节</b>
-        <p>净申购口径、数据来源、为什么是这 12 只，以及五个必须知道的坑。</p>
+        <p>净申购口径、数据来源、为什么是这 16 只，以及五个必须知道的坑。</p>
         <span class="sn-go">查看 <i>&#8594;</i></span>
       </a>
       <a class="subnav-card" href="basis.html">

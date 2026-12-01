@@ -35,11 +35,12 @@ PUBLISH_BRANCH = os.getenv("PUBLISH_BRANCH", "main")
 # 推送目标（空格分隔，可同时推多个）。private=Cloudflare 源，origin=旧 GitHub Pages
 PUBLISH_REMOTES = os.getenv("PUBLISH_REMOTES", "private").split()
 
-# tier 1 = 核心信号池（12 只，计入总量）
-#   选池标准不是「覆盖多少规模」——10 只按 20 日累计已覆盖宽基流量的 96%~97.5%，
-#   但极端日会漏 40%（大资金在极端日分散到多只产品买）。所以按「极端日覆盖」补两只：
-#   159845 华夏中证1000（极端日占该家族 21%）、159922 嘉实中证500（极端日占 12.5%）。
-# tier 2 = 扩展池（同指数/小规模产品，仅作完整性参考，不计入总量）
+# tier 1 = 监控池（16 只，计入总量）
+#   16 只 = 6 条宽基下的全部合规产品（15 只原有 + 159633）。
+#   选池判据从「覆盖规模」改成「覆盖极端日流量」：按 20 日累计，10 只已覆盖宽基流量
+#   96%~97.5%，但极端日会漏 40%——大资金在放量日会分散到同指数的多只产品。
+#   扩到 16 只后，每个宽基家族的下单渠道都进了池子，不再依赖"猜哪只会被用"。
+# tier 2 = 预留：若将来出现新的同指数产品且流量可测，先放这里观察，不计入总量
 ETFS = [
     # 上交所
     dict(code="510300", name="沪深300ETF华泰柏瑞", ex="SH", family="沪深300", tier=1, index="000300"),
@@ -50,14 +51,15 @@ ETFS = [
     dict(code="512100", name="中证1000ETF南方",    ex="SH", family="中证1000", tier=1, index="000852"),
     dict(code="588000", name="科创50ETF华夏",      ex="SH", family="科创50",  tier=1, index="000688"),
     dict(code="588080", name="科创50ETF易方达",    ex="SH", family="科创50",  tier=1, index="000688"),
-    dict(code="512500", name="中证500ETF华夏",     ex="SH", family="中证500", tier=2, index="000905"),
-    dict(code="560010", name="中证1000ETF广发",    ex="SH", family="中证1000", tier=2, index="000852"),
+    dict(code="512500", name="中证500ETF华夏",     ex="SH", family="中证500", tier=1, index="000905"),
+    dict(code="560010", name="中证1000ETF广发",    ex="SH", family="中证1000", tier=1, index="000852"),
     # 深交所
     dict(code="159919", name="沪深300ETF嘉实",     ex="SZ", family="沪深300", tier=1, index="000300"),
     dict(code="159915", name="创业板ETF易方达",    ex="SZ", family="创业板",  tier=1, index="399006"),
     dict(code="159845", name="中证1000ETF华夏",    ex="SZ", family="中证1000", tier=1, index="000852"),
     dict(code="159922", name="中证500ETF嘉实",     ex="SZ", family="中证500", tier=1, index="000905"),
-    dict(code="159629", name="中证1000ETF富国",    ex="SZ", family="中证1000", tier=2, index="000852"),
+    dict(code="159629", name="中证1000ETF富国",    ex="SZ", family="中证1000", tier=1, index="000852"),
+    dict(code="159633", name="中证1000ETF易方达",  ex="SZ", family="中证1000", tier=1, index="000852"),
 ]
 
 CORE = [e for e in ETFS if e["tier"] == 1]

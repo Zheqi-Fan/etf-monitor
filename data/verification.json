@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-01 09:42",
+ "generated_at": "2026-12-01 13:05",
  "asof": "2026-11-30",
  "thresholds": {
   "warn": 1.0,
@@ -89,6 +89,26 @@
    "status": "ok"
   },
   {
+   "code": "512500",
+   "name": "中证500ETF华夏",
+   "exch": "SH",
+   "source": "新浪净值",
+   "days": 0,
+   "share_dev_pct": null,
+   "nav_dev_pct": 0.0,
+   "status": "ok"
+  },
+  {
+   "code": "560010",
+   "name": "中证1000ETF广发",
+   "exch": "SH",
+   "source": "新浪净值",
+   "days": 0,
+   "share_dev_pct": null,
+   "nav_dev_pct": 0.0,
+   "status": "ok"
+  },
+  {
    "code": "159919",
    "name": "沪深300ETF嘉实",
    "exch": "SZ",
@@ -121,6 +141,26 @@
   {
    "code": "159922",
    "name": "中证500ETF嘉实",
+   "exch": "SZ",
+   "source": "深交所份额",
+   "days": 16,
+   "share_dev_pct": 0.0,
+   "nav_dev_pct": 0.0,
+   "status": "ok"
+  },
+  {
+   "code": "159629",
+   "name": "中证1000ETF富国",
+   "exch": "SZ",
+   "source": "深交所份额",
+   "days": 16,
+   "share_dev_pct": 0.0,
+   "nav_dev_pct": 0.0,
+   "status": "ok"
+  },
+  {
+   "code": "159633",
+   "name": "中证1000ETF易方达",
    "exch": "SZ",
    "source": "深交所份额",
    "days": 16,
