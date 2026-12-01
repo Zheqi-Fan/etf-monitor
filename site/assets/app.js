@@ -178,7 +178,7 @@
   })();
 
   /* ---------------- shared ---------------- */
-  const state = { range: '2021', events: true, tier: 'core', sort: { key: 'flow20', dir: -1 }, openFams: new Set() };
+  const state = { range: '1y', events: false, tier: 'core', sort: { key: 'flow20', dir: -1 }, openFams: new Set() };
 
   function startIndex(range) {
     if (range === 'all') return 0;
