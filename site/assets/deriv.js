@@ -270,54 +270,137 @@
       })),
     });
 
-    // 总融资余额（存量）+ 日变化（柱），成交量式上下两格
-    const mkt = C.mkt_rz;
+    /* ---- 融资余额变化：监控窗（指标条 + 日变化柱） ---- */
+    const mkt = C.mkt_rz || [];
+    const mktN = mkt.length;
     const dMkt = mkt.map((v, k) => (k === 0 || v == null || mkt[k - 1] == null)
-      ? null : +(v - mkt[k - 1]).toFixed(1));
-    const dAbs = Math.max(1, ...dMkt.filter(v => v !== null).map(Math.abs));
-    mk('#chartMarket', {
-      animation: false,
-      grid: [
-        { left: 58, right: 16, top: 32, height: '56%' },
-        { left: 58, right: 16, top: '74%', height: '15%' },
-      ],
-      legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 14, textStyle: text,
-        data: ['总融资余额', '日变化'] },
-      tooltip: {
-        ...tipBase,
-        formatter: p => {
-          const k = p[0].dataIndex;
-          const line = (a, b) => `<div style="display:flex;justify-content:space-between;gap:22px"><span>${a}</span><b style="font-family:monospace">${b}</b></div>`;
-          const d = dMkt[k];
-          return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${C.dates[k]}</div>`
-            + line('总融资余额', mkt[k] == null ? '—' : num(mkt[k], 0, false) + ' 亿')
-            + line('日变化', d == null ? '—' : num(d, 1) + ' 亿（' + num(d / (mkt[k] - d) * 100, 2) + '%）');
-        }
-      },
-      axisPointer: { link: [{ xAxisIndex: 'all' }] },
-      xAxis: [
-        { ...axisX(C.dates), gridIndex: 0, axisLabel: { show: false } },
-        { ...axisX(C.dates), gridIndex: 1 },
-      ],
-      yAxis: [
-        { ...axisY('亿元'), gridIndex: 0, scale: true },
-        { ...axisY(''), gridIndex: 1, min: -dAbs, max: dAbs, splitNumber: 2,
-          axisLabel: { ...text, fontSize: 10, formatter: v => v === 0 ? '0'
-            : (v > 0 ? '+' : '−') + Math.abs(v / 1000).toFixed(1) + 'k' } },
-      ],
-      series: [
-        {
-          name: '总融资余额', type: 'line', xAxisIndex: 0, yAxisIndex: 0, data: mkt, symbol: 'none',
-          lineStyle: { width: 1.7, color: '#5b7cc4' },
-          areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(91,124,196,.22)' }, { offset: 1, color: 'rgba(91,124,196,0)' }]) },
-        },
-        {
-          name: '日变化', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, data: dMkt, barMaxWidth: 4,
-          itemStyle: { color: p => (p.value >= 0 ? 'rgba(199,0,11,.45)' : 'rgba(13,122,99,.45)') },
-        },
-      ],
-    });
+      ? null : +(v - mkt[k - 1]).toFixed(2));
+    const mktOk = mktN >= 2 && mkt.some(v => v != null);
+
+    function mktSegsHtml() {
+      if (!mktOk) {
+        return '<div class="mseg"><label>融资余额</label><b>—</b></div>'
+          + '<div class="mseg"><label>5 日变化</label><b>—</b></div>'
+          + '<div class="mseg"><label>20 日变化</label><b>—</b></div>';
+      }
+      const i = mktN - 1;
+      const d5 = i >= 5 ? mkt[i] - mkt[i - 5] : null;
+      const d20 = i >= 20 ? mkt[i] - mkt[i - 20] : null;
+      // 余额是存量，不染涨跌色；变化量才用红绿
+      const cell = (label, v, tint) =>
+        `<div class="mseg"><label>${label}</label>`
+        + `<b class="${tint && v != null ? cls(v) : ''}">${num(v, 2, tint)}`
+        + `<small>亿元</small></b></div>`;
+      return cell('融资余额', mkt[i], false) + cell('5 日变化', d5, true) + cell('20 日变化', d20, true);
+    }
+
+    function mktStreakTxt() {
+      if (!mktOk) return '全市场两融数据缺失';
+      const last = dMkt[mktN - 1];
+      if (last == null) return '较前一交易日无数据';
+      if (last === 0) return '与上一交易日持平';
+      const up = last > 0;
+      let k = mktN - 1, c = 0;
+      while (k >= 0 && dMkt[k] != null && (dMkt[k] > 0) === up && dMkt[k] !== 0) { c++; k--; }
+      const tail = (mktN - 1 >= 20 && mkt[mktN - 21] != null)
+        ? `　·　20 日累计 ${num(mkt[mktN - 1] - mkt[mktN - 21], 0)} 亿元` : '';
+      return `连续${up ? '增加' : '减少'} ${c} 日${tail}`;
+    }
+
+    const segsEl = $('#mktSegs');
+    if (segsEl) segsEl.innerHTML = mktSegsHtml();
+    const asofEl = $('#mktAsOf');
+    if (asofEl) asofEl.textContent = mktOk ? C.dates[mktN - 1] : '—';
+    const streakEl = $('#mktStreak');
+    if (streakEl) streakEl.textContent = mktStreakTxt();
+
+    const readout = (k, pinned) => {
+      const el = $('#mktReadout');
+      if (!el || !mktOk) return null;
+      const d = dMkt[k];
+      el.innerHTML = `<time>${C.dates[k]}</time><span>余额日变化</span>`
+        + `<b class="${d == null ? '' : cls(d)}">${d == null ? '—' : num(d, 2) + ' 亿元'}</b>`;
+      return d;
+    };
+
+    if (mktOk && $('#chartMarket')) {
+      const mktState = { range: '1m' };
+      const SPAN = { '1m': 21, '3m': 63 };
+      const inst = mk('#chartMarket');
+
+      function drawMkt() {
+        const span = SPAN[mktState.range];
+        const i0 = span ? Math.max(0, mktN - span) : 0;
+        const ds = C.dates.slice(i0);
+        const dd = dMkt.slice(i0);
+        const lastK = ds.length - 1;
+        const absMax = Math.max(1, ...dd.filter(v => v !== null).map(Math.abs));
+        // 稀疏刻度：首 / 中 / 尾，避免十几根柱子挤满标签
+        const pick = new Set([0, Math.floor(lastK / 2), lastK]);
+
+        inst.setOption({
+          animation: false,
+          grid: { left: 62, right: 18, top: 30, bottom: 26 },
+          tooltip: {
+            ...tipBase,
+            formatter: p => {
+              const k = i0 + p[0].dataIndex;
+              const d = dMkt[k];
+              return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${C.dates[k]}</div>`
+                + `<div style="display:flex;justify-content:space-between;gap:22px"><span>余额日变化</span>`
+                + `<b style="font-family:monospace;color:${d >= 0 ? '#ffb9c2' : '#8fe0c5'}">${d == null ? '—' : num(d, 2) + ' 亿元'}</b></div>`
+                + `<div style="display:flex;justify-content:space-between;gap:22px"><span>融资余额</span>`
+                + `<b style="font-family:monospace">${mkt[k] == null ? '—' : num(mkt[k], 2, false) + ' 亿元'}</b></div>`;
+            }
+          },
+          xAxis: {
+            type: 'category', data: ds, boundaryGap: true,
+            axisTick: { show: false }, axisLine: { lineStyle: { color: '#e2e4e9' } },
+            axisLabel: {
+              ...text, hideOverlap: true,
+              formatter: v => String(v).slice(5).replace('-', '/'),
+              interval: (idx) => pick.has(idx)
+            }
+          },
+          yAxis: {
+            type: 'value', name: '余额日变化 · 亿元', nameLocation: 'end', nameGap: 12,
+            nameTextStyle: { ...text, fontSize: 10, color: '#a0a7b4', align: 'left' },
+            min: -absMax * 1.08, max: absMax * 1.08,
+            splitNumber: 4, splitLine: { lineStyle: { color: '#eef0f3' } },
+            axisLabel: { ...text, fontSize: 10, formatter: v => v === 0 ? '0' : v.toFixed(0) },
+            axisLine: { show: false }, axisTick: { show: false }
+          },
+          series: [{
+            name: '余额日变化', type: 'bar', data: dd, barMaxWidth: 6,
+            itemStyle: {
+              color: p => (p.value >= 0 ? 'rgba(199,0,11,.78)' : 'rgba(13,122,99,.72)'),
+              borderRadius: 1
+            },
+            markLine: {
+              silent: true, symbol: 'none', animation: false,
+              lineStyle: { color: '#b9bfd6', type: 'dashed', width: 1 },
+              label: { show: false }, data: [{ yAxis: 0 }]
+            }
+          }]
+        }, true);
+        readout(mktN - 1);
+      }
+
+      inst.on('mouseover', p => { readout(i0Of(p.dataIndex)); });
+      inst.on('globalout', () => readout(mktN - 1));
+      function i0Of(idx) {
+        const span = SPAN[mktState.range];
+        return (span ? Math.max(0, mktN - span) : 0) + (idx == null ? 0 : idx);
+      }
+
+      $$('#mktRangeSeg button').forEach(b => b.addEventListener('click', () => {
+        $$('#mktRangeSeg button').forEach(x => x.classList.remove('on'));
+        b.classList.add('on');
+        mktState.range = b.dataset.r;
+        drawMkt();
+      }));
+      drawMkt();
+    }
 
     // 分 ETF 表
     const tb = $('#crowdTable tbody');

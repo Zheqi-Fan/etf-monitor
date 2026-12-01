@@ -50,8 +50,14 @@ def _read(path, cols):
 
 
 def _merge_write(path, old, new, subset=("date",), sort="date"):
-    df = pd.concat([old, new], ignore_index=True) if len(old) else new
-    df = df.drop_duplicates(subset=list(subset)).sort_values(sort)
+    """新数据优先：Tushare 的 T+1 表在盘后陆续入库，早跑会拿到「半边」数据。
+
+    原来 old 在前、drop_duplicates 保留首条，导致不完整的一天被永久冻结
+    （2026-11-27 只入了 SSE+BSE，合计少了一半，之后再也纠正不回来）。
+    改成 new 在前，重叠区间以本次抓取为准。
+    """
+    df = pd.concat([new, old], ignore_index=True) if len(old) else new
+    df = df.drop_duplicates(subset=list(subset), keep="first").sort_values(sort)
     df.to_csv(path, index=False)
     return df
 
@@ -144,6 +150,13 @@ def fetch_market_margin(start):
     df["date"] = pd.to_datetime(df["date"], format="%Y%m%d").dt.strftime("%Y-%m-%d")
     for c in ("rzye", "rqye"):
         df[c] = pd.to_numeric(df[c], errors="coerce")
+    # 沪深两市必须同时到齐：只到一边时合计会腰斩，且会被误读成「单日流出近万亿」
+    if "exchange_id" in df.columns:
+        have = df.groupby("date")["exchange_id"].apply(lambda x: {"SSE", "SZSE"} <= set(x))
+        drop = sorted(have[~have].index)
+        if drop:
+            print(f"   [margin] 丢弃 {len(drop)} 个沪深不齐的交易日：{drop[-3:]}")
+            df = df[df["date"].isin(have[have].index)]
     df = df.groupby("date", as_index=False)[["rzye", "rqye"]].sum()
     return _merge_write(path, old, df[cols])
 
