@@ -264,6 +264,15 @@ def main():
             log.write(f"ECON {'ok' if re_ is not None and re_.returncode == 0 else 'failed'}\n")
             log.flush()
 
+        # 期权隐含矩：日频。增量只补最近 10 个交易日，首次需手动 --days 250 回补。
+        # qmoms 未安装也能跑（只输出 RR25 / ATM IV，跳过 mfis 等附加指标）。
+        if rc == 0:
+            log.write("\n--- fetch_options ---\n")
+            log.flush()
+            ro = _run([sys.executable, "scripts/fetch_options.py"], 600, log)
+            log.write(f"OPTIONS {'ok' if ro is not None and ro.returncode == 0 else 'failed'}\n")
+            log.flush()
+
         # 港股与南向资金：日频，跟主数据一起刷
         if rc == 0 and _hk_stale(1):
             log.write("\n--- fetch_hk ---\n")

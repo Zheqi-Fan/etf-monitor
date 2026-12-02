@@ -19,10 +19,10 @@ DATA = os.path.join(ROOT, "data")
 DIST = os.path.join(ROOT, "dist")
 
 PAGES = ["index.html", "method.html", "basis.html", "crowding.html",
-         "fomc.html", "econ.html", "hk.html"]
+         "fomc.html", "econ.html", "hk.html", "options.html"]
 
 ASSETS = [
-    "style.css", "app.js", "realtime.js", "deriv.js", "fomc.js", "econ.js", "hk.js",
+    "style.css", "app.js", "realtime.js", "deriv.js", "fomc.js", "econ.js", "hk.js", "options.js",
     "favicon.svg", "preview.png",
     "vendor/echarts.min.js", "vendor/plotly-basic.min.js", "vendor/plotly-cartesian.min.js",
 ]
@@ -33,7 +33,7 @@ DATA_REQUIRED = ["dashboard_data.js", "etf_latest.csv", "daily.csv",
 
 # 由 run_update.py 逐步生成；首次构建时可能还不存在
 DATA_OPTIONAL = ["status.js", "deriv_data.js", "fomc_data.js",
-                 "econ_data.js", "hk_data.js", "intraday_data.js"]
+                 "econ_data.js", "hk_data.js", "intraday_data.js", "options_data.js"]
 
 ASSET_RE = re.compile(r'((?:src|href)=")((?:assets|data)/[^"?]+\.(?:js|css))(")')
 

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>期权隐含矩 · 国家队 ETF 申购监测</title>
+<meta name="description" content="沪深300ETF、科创50ETF 期权隐含波动率曲面反算的风险中性偏度（25Δ 风险逆转）、ATM 波动率与期限结构，用于 vol / skew 交易与大盘情绪研判。">
+<meta name="theme-color" content="#000066">
+<meta property="og:type" content="article">
+<meta property="og:title" content="期权隐含矩 · ETF 资金流监测">
+<meta property="og:description" content="由 ETF 期权结算价反算 IV 曲面，计算 25Δ 风险逆转、ATM 波动率与期限结构。">
+<meta property="og:url" content="https://zheqi-fan.github.io/etf-monitor/options.html">
+<meta property="og:site_name" content="State Flow">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://zheqi-fan.github.io/etf-monitor/assets/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://zheqi-fan.github.io/etf-monitor/assets/preview.png">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+<div class="app">
+
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-top">
+      <div class="brand">
+        <span class="brand-mark">SF</span>
+        <div><b>STATE FLOW</b><small>国家队 ETF 申购监测</small></div>
+      </div>
+      <div class="hero-meta">
+        <a class="pill ghost" href="index.html">&#8592; 返回看板</a>
+        <a class="pill ghost" href="crowding.html">拥挤度与头寸 &#8594;</a>
+      </div>
+    </div>
+    <div class="hero-main solo">
+      <div class="hero-copy">
+        <p class="eyebrow">Option-Implied Moments</p>
+        <h1>期权隐含矩</h1>
+        <p class="lede">
+          由 ETF 期权<b>结算价</b>反算隐含波动率曲面，再用 delta 口径取风险逆转与 ATM 波动率。<br>
+          样本 <b id="optFrom">—</b> 起共 <b id="optDays">—</b> 个交易日，更新于 <b id="optAsOf">—</b>。
+        </p>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap container" id="main">
+
+  <section class="kpis" id="optKpis"></section>
+
+  <section class="takeaway" aria-labelledby="optSumLabel">
+    <span class="takeaway-label" id="optSumLabel">当前读数</span>
+    <p id="optSummary">加载中…</p>
+    <span class="takeaway-note" id="optSummaryNote">—</span>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>25Δ 风险逆转 <span>pp</span></h2>
+        <p class="desc" id="rrDesc">RR25 ＝ IV(25Δ put) − IV(25Δ call)。<b>正值＝左尾更贵</b>（常态：市场为下跌保护付溢价）；负值＝右尾更贵（追涨情绪）。虚线为区间中位数与 ±1 分位带。</p>
+      </div>
+      <div class="controls">
+        <div class="seg" id="optUnderSeg">
+          <button data-u="510300" class="on">沪深300ETF</button>
+          <button data-u="588000">科创50ETF</button>
+        </div>
+        <div class="seg" id="optRangeSeg">
+          <button data-r="3m">近3月</button>
+          <button data-r="6m">近半年</button>
+          <button data-r="all" class="on">全部</button>
+        </div>
+      </div>
+    </div>
+    <div id="chartRr" class="chart mid" role="img" aria-label="25Delta 风险逆转时间序列与分位带"></div>
+    <div class="chart-note long"><i style="background:rgba(199,0,11,.55)"></i>
+      <b>怎么看：</b>这条线是<b>最接近可交易 skew 的公开指标</b>——它直接对应「买 25Δ put、卖 25Δ call」的相对成本。三个用法：<br>
+      ① <b>看分位而不是绝对值</b>：A 股 ETF 期权的绝对水平受当月有多少行权价有效报价影响，分位才可比。<br>
+      ② <b>看 20 日变化</b>：skew 快速压缩（RR25 大幅下行）通常出现在市场转乐观或恐慌消退时，是加仓下行保护的窗口；快速走阔则是恐慌正在定价。<br>
+      ③ <b>与标的背离</b>：指数上涨而 RR25 同步走阔，说明有人在悄悄买保护，比指数本身更早反映谨慎。</div>
+  </section>
+
+  <div class="rows">
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>ATM 隐含波动率 <span>%</span></h2>
+          <p class="desc">在 mnes＝1 处按两侧报价插值得到，已换算成年化。三条线为近月 / 次月 / 季月。</p>
+        </div>
+      </div>
+      <div id="chartIv" class="chart mid" role="img" aria-label="ATM 隐含波动率时间序列"></div>
+      <p class="chart-note long"><i style="background:rgba(0,0,102,.55)"></i>
+        <b>怎么看：</b>波动率的绝对水平决定期权贵不贵，也决定 skew 交易的赔率——<b>低波动环境下买保护的性价比最高</b>（便宜、且后续波动率均值回归的方向对你有利）。三条线的相对位置是期限结构：正常上倾（远月更贵）说明市场预期波动回升；倒挂说明近端有事件在定价。</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>偏度的期限结构 <span>pp</span></h2>
+          <p class="desc">同一天三个到期的 RR25。近月通常最陡——事件与情绪先在短端定价。</p>
+        </div>
+      </div>
+      <div id="chartTerm" class="chart short" role="img" aria-label="RR25 期限结构"></div>
+      <p class="chart-note long"><i style="background:rgba(199,0,11,.55)"></i>
+        <b>怎么看：</b>近月 RR25 明显高于次月＝短期恐慌定价，通常几天内衰减，是<b>卖近月 skew</b> 的窗口；近月反低于次月＝短端被追涨情绪压平，往往是<b>买近月保护</b>的便宜时点。</p>
+    </section>
+  </div>
+
+  <section class="panel table-panel">
+    <div class="panel-head">
+      <div>
+        <h2>分档明细 <span id="optTblDate">—</span></h2>
+        <p class="desc">按当日到期排序分档。天数一列是该档<b>实际到期天数</b>——近月会在 19~51 天之间滚动，滚动日 RR25 有约 1pp 的口径跳变，看变化量时请避开换月日。</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="optTable">
+        <thead><tr>
+          <th>标的</th><th>档</th><th>到期天数</th><th>ATM IV</th>
+          <th>RR25</th><th>RR10</th><th>RR40</th>
+          <th>有效合约</th><th>mnes 区间</th><th>mfis</th><th>mfik</th><th>rix</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="tbl-foot">
+      <span>IV 由交易所结算价反算（Black-76，ATM 平价推远期 F）。曲面截断 mnes≤1.20 且 settle≥0.002。</span>
+      <span>数据源：Tushare opt_daily / opt_basic / shibor 3M · mfis/mfik/rix 由 qmoms 计算</span>
+    </div>
+  </section>
+
+  <div class="opt-empty" hidden>
+    <section class="panel"><p class="desc">期权数据尚未生成。运行 <code>python3 scripts/fetch_options.py --days 250</code> 后重新构建。</p></section>
+  </div>
+
+  <section class="mgrid">
+    <div class="mcard">
+      <span class="num">01 / 为什么用 delta</span>
+      <h3>不用固定行权价距离</h3>
+      <p>风险逆转按 <b>25Δ</b> 而不是「距平值 5%」定义，因为 delta 已经把波动率水平标准化了。同一 5% 距离，在高波动时对应的 delta 要深得多——直接用距离会让不同波动环境下的 skew 不可比。</p>
+      <p style="margin-top:8px">同理，本页<b>不做固定 30/60/90 天插值</b>：实测每日只有 2~3 个到期、最近月从 19 天漂到 51 天，强行插到固定期限会把覆盖率压到 45%，而且插值本身就是外推。</p>
+    </div>
+    <div class="mcard">
+      <span class="num">02 / 截断</span>
+      <h3>深度虚值必须剔除</h3>
+      <p>ETF 期权最小报价单位 0.0001，而深度虚值合约结算价常只有 0.0006~0.002——<b>价格动一个 tick，反算 IV 就跳 2~3 个点</b>。</p>
+      <p style="margin-top:8px">实测不截断时，风险中性偏度 <b>mfis 有 46% 的概率为正</b>（股指期权应恒为负偏）；按 mnes≤1.20、settle≥0.002 截断后降到 22%，均值 −0.25。截断口径固定写进代码，不做人工调整。</p>
+    </div>
+    <div class="mcard">
+      <span class="num">03 / 边界</span>
+      <h3>哪些指标不可靠</h3>
+      <p><b>偏度与峰度（mfis / mfik）是重度外推的结果。</b>每个到期只有 9~15 个有效行权价，qmoms 要插值到 500 点网格上。方差类指标（ATM IV、mfiv）可靠；高阶矩只能做时序相对比较，不能看绝对水平。</p>
+      <p style="margin-top:8px"><b>rix 长期贴近 0</b>——A 股期权市场对跳跃风险的定价很弱，这个指标的绝对读数信息量有限。</p>
+    </div>
+  </section>
+
+  <p class="back"><a href="index.html">&#8592; 返回看板</a> &nbsp;·&nbsp; <a href="basis.html">基差与对冲成本</a> &nbsp;·&nbsp; <a href="crowding.html">拥挤度与头寸</a> &nbsp;·&nbsp; <a href="fomc.html">FOMC 日历</a> &nbsp;·&nbsp; <a href="econ.html">经济数据</a> &nbsp;·&nbsp; <a href="hk.html">港股与南向</a> &nbsp;·&nbsp; <a href="method.html">技术细节</a></p>
+</main>
+
+</div>
+<script src="assets/vendor/echarts.min.js"></script>
+<script src="data/options_data.js"></script>
+<script src="assets/options.js"></script>
+</body>
+</html>
