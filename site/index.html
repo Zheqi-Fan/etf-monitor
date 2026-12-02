@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>国家队 ETF 申购监测 · State Flow</title>
-<meta name="description" content="国家队 ETF 申购监测：用宽基 ETF 份额变动×净值，日频估算中央汇金/证金/国新/诚通等机构借道 ETF 的一级市场净申购（即真正的新钱）。这是代理口径，不等于汇金实际净买入。核心 20 只覆盖 9 条宽基。">
+<meta name="description" content="国家队 ETF 申购监测：用宽基 ETF 份额变动×净值，日频估算中央汇金/证金/国新/诚通等机构借道 ETF 的一级市场净申购（即真正的新钱）。这是代理口径，不等于汇金实际净买入。核心 20 只覆盖 8 条宽基。">
 <meta name="theme-color" content="#000066">
 <meta property="og:type" content="website">
 <meta property="og:title" content="国家队 ETF 申购监测 · State Flow">
@@ -140,7 +140,7 @@
   <div class="scope" aria-label="统计范围">
     <div><b>统计范围</b><span>股票（指数）ETF</span><em>不含债券 / 商品 / 货币 / QDII</em></div>
     <div><b>宽基口径</b><span>沪深300 · 上证50 · 中证500 · 中证1000 · 科创50 · 创业板</span><em>不含行业 / 主题 / 红利 / 跨境</em></div>
-    <div><b>核心池</b><span>20 只</span><em>9 条宽基下的全部主力产品，覆盖 100%；重点池口径，非全市场；核心池以汇金系宽基为主</em></div>
+    <div><b>核心池</b><span>20 只</span><em>8 条宽基下的主力产品，覆盖 100%；重点池口径，非全市场；核心池以汇金系宽基为主</em></div>
   </div>
 
   <section class="panel rt-panel" id="rtPanel" hidden>
@@ -204,7 +204,7 @@
     <div class="panel-head">
       <div>
         <h2>核心 ETF 明细 <span id="tblDate"></span></h2>
-        <p class="desc"><b id="sparkDescDate">—</b> 的 5 分钟走势，即当日净申购统计的那一天（虚线＝前一交易日收盘，红涨绿跌），悬停可看开高低收。按品种折叠，点品种行展开；品种内按 20 日净申购排序，展开后点表头可切换排序。单位：亿元 / 亿份；5 日、20 日为滚动合计；溢价＝收盘价 / 净值 − 1（非 IOPV）。9 条宽基下的 20 只主力产品全部纳入，不再区分核心/扩展。</p>
+        <p class="desc"><b id="sparkDescDate">—</b> 的 5 分钟走势，即当日净申购统计的那一天（虚线＝前一交易日收盘，红涨绿跌），悬停可看开高低收。按品种折叠，点品种行展开；品种内按 20 日净申购排序，展开后点表头可切换排序。单位：亿元 / 亿份；5 日、20 日为滚动合计；溢价＝收盘价 / 净值 − 1（非 IOPV）。8 条宽基下的 20 只主力产品全部纳入，不再区分核心/扩展。</p>
       </div>
       <div class="controls">
         <button class="btn ghost" id="famToggleAll" type="button">展开全部</button>
@@ -214,7 +214,7 @@
     <div class="famlist" id="etfFams" aria-label="按品种折叠的 ETF 明细"></div>
     <div class="mobile-hint">左右滑动查看完整表格</div>
     <div class="tbl-foot">
-      <span>核心 20 只＝4 只沪深300 + 上证50 + 3 只中证500 + 5 只中证1000 + 2 只科创50 + 创业板 + 创业板50 + 2 只中证A500 + 中证2000，9 条宽基。同指数多只 ETF 分别统计，结构按指数聚合，不重复计算。</span>
+      <span>核心 20 只＝4 只沪深300 + 上证50 + 3 只中证500 + 5 只中证1000 + 2 只科创50 + 2 只创业板（含创业板50） + 2 只中证A500 + 中证2000，8 条宽基。同指数多只 ETF 分别统计，结构按指数聚合，不重复计算。</span>
       <span>金额单位：亿元 · 份额：亿份 · 溢价：bp（收盘价/净值−1） · 数据源：Tushare · 深交所 · 新浪财经 · 东方财富</span>
     </div>
   </section>

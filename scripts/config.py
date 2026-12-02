@@ -61,7 +61,7 @@ ETFS = [
     dict(code="159629", name="中证1000ETF富国",    ex="SZ", family="中证1000", tier=1, index="000852"),
     dict(code="159633", name="中证1000ETF易方达",  ex="SZ", family="中证1000", tier=1, index="000852"),
     # 2026-12 扩容：补创业板50、中证A500、中证2000 三条此前完全没覆盖的宽基
-    dict(code="159949", name="创业板50ETF华安",    ex="SZ", family="创业板50", tier=1, index="399673"),
+    dict(code="159949", name="创业板50ETF华安",    ex="SZ", family="创业板",  tier=1, index="399673"),
     dict(code="563360", name="中证A500ETF华泰柏瑞", ex="SH", family="中证A500", tier=1, index="000510"),
     dict(code="159338", name="中证A500ETF国泰",    ex="SZ", family="中证A500", tier=1, index="000510"),
     dict(code="563300", name="中证2000ETF华泰柏瑞", ex="SH", family="中证2000", tier=1, index="932000"),
@@ -70,7 +70,9 @@ ETFS = [
 CORE = [e for e in ETFS if e["tier"] == 1]
 EXTENDED = [e for e in ETFS if e["tier"] == 2]
 
-FAMILIES = ["沪深300", "上证50", "中证500", "中证1000", "创业板", "创业板50",
+# 「创业板」含创业板指(399006)与创业板50(399673)两类产品：两者同属创业板宽基、
+# 走势高度相关，看板按同一品种合并显示；各 ETF 的跟踪指数仍分别记录在 index 字段。
+FAMILIES = ["沪深300", "上证50", "中证500", "中证1000", "创业板",
             "科创50", "中证A500", "中证2000"]
 
 INDEXES = {
