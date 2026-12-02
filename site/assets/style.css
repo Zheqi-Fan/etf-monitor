@@ -757,3 +757,11 @@ tr.etf-row.dim td{opacity:.92}
 /* 一行一张图：纵向堆叠，替代原来的两列 grid */
 .rows{display:flex;flex-direction:column;gap:16px}
 .rows>*{min-width:0}
+
+/* 期权页：图上方的一行读数提示（当前值 + 分位 + 中位） */
+.opt-hint{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  margin:2px 0 6px;padding:6px 11px;border:1px solid var(--line);border-radius:8px;
+  background:#fbfbfd;font-size:11.5px;color:var(--muted);
+}
+.opt-hint b{font-family:var(--mono);font-size:12px;color:var(--ink-2);font-weight:600}

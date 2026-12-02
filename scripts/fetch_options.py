@@ -340,6 +340,7 @@ def moments_per_surface(surf):
             atm = float(pts.iloc[(pts["mnes"] - 1.0).abs().argmin()]["iv"])
 
     out = dict(n=int(len(s)),
+               fwd=round(float(s["F"].iloc[0]), 4),
                atm_iv=None if atm is None else round(atm * 100, 2),
                rr25=None if (p25 is None or c25 is None) else round((p25 - c25) * 100, 2),
                rr10=None if (p10 is None or c10 is None) else round((p10 - c10) * 100, 2),
@@ -451,7 +452,7 @@ def main():
         d = {"code": u["code"], "name": u["name"], "primary": u["primary"]}
         for name, _ in BUCKETS:
             d[name] = {c: _series(fixed, u["code"], name, c)
-                       for c in ("days", "atm_iv", "rr25", "rr10", "rr40",
+                       for c in ("days", "fwd", "atm_iv", "rr25", "rr10", "rr40",
                                  "mfis", "mfik", "rix", "n", "width")}
         return d
 

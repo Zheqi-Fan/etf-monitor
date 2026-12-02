@@ -61,7 +61,7 @@
     <div class="panel-head">
       <div>
         <h2>25Δ 风险逆转 <span>pp</span></h2>
-        <p class="desc" id="rrDesc">RR25 ＝ IV(25Δ put) − IV(25Δ call)。<b>正值＝左尾更贵</b>（常态：市场为下跌保护付溢价）；负值＝右尾更贵（追涨情绪）。虚线为区间中位数与 ±1 分位带。</p>
+        <p class="desc">RR25 ＝ IV(25Δ put) − IV(25Δ call)。<b>正值＝左尾更贵</b>（常态：市场为下跌保护付溢价）；负值＝右尾更贵（追涨情绪）。灰虚线为标的远期价（右轴），用于看背离。</p>
       </div>
       <div class="controls">
         <div class="seg" id="optUnderSeg">
@@ -75,37 +75,48 @@
         </div>
       </div>
     </div>
-    <div id="chartRr" class="chart mid" role="img" aria-label="25Delta 风险逆转时间序列与分位带"></div>
-    <div class="chart-note long"><i style="background:rgba(199,0,11,.55)"></i>
-      <b>怎么看：</b>这条线是<b>最接近可交易 skew 的公开指标</b>——它直接对应「买 25Δ put、卖 25Δ call」的相对成本。三个用法：<br>
-      ① <b>看分位而不是绝对值</b>：A 股 ETF 期权的绝对水平受当月有多少行权价有效报价影响，分位才可比。<br>
-      ② <b>看 20 日变化</b>：skew 快速压缩（RR25 大幅下行）通常出现在市场转乐观或恐慌消退时，是加仓下行保护的窗口；快速走阔则是恐慌正在定价。<br>
-      ③ <b>与标的背离</b>：指数上涨而 RR25 同步走阔，说明有人在悄悄买保护，比指数本身更早反映谨慎。</div>
+    <div class="opt-hint" id="rrHint">—</div>
+    <div id="chartRr" class="chart mid" role="img" aria-label="25Delta 风险逆转时间序列，含中位线与 10~90 分位带，叠加标的远期价"></div>
+    <p class="chart-note long"><i style="background:rgba(199,0,11,.55)"></i>
+      <b>怎么看：</b>这是最接近可交易 skew 的公开指标——直接对应「买 25Δ put、卖 25Δ call」的相对成本。三个用法：<br>
+      ① <b>看分位不看绝对值</b>：绝对水平受当月有多少行权价有效报价影响，分位才可比。<br>
+      ② <b>看 20 日变化</b>：skew 快速压缩通常出现在市场转乐观或恐慌消退时，是加仓下行保护的窗口；快速走阔则是恐慌正在定价。<br>
+      ③ <b>与标的背离</b>（最有用）：<b>指数上涨而 RR25 同步走阔</b>，说明有人在悄悄买保护，比指数本身更早反映谨慎；指数下跌而 RR25 走平，说明恐慌已在价格里。</p>
   </section>
 
   <div class="rows">
     <section class="panel">
       <div class="panel-head">
         <div>
-          <h2>ATM 隐含波动率 <span>%</span></h2>
-          <p class="desc">在 mnes＝1 处按两侧报价插值得到，已换算成年化。三条线为近月 / 次月 / 季月。</p>
+          <h2>ATM 隐含波动率与期限价差 <span>% / pp</span></h2>
+          <p class="desc">深蓝线＝近月 ATM 波动率（左轴，年化）。柱＝<b>远−近 价差</b>（右轴）：正值为正常上倾，负值＝倒挂，说明近端有事件在定价。</p>
         </div>
       </div>
-      <div id="chartIv" class="chart mid" role="img" aria-label="ATM 隐含波动率时间序列"></div>
+      <div id="chartIv" class="chart mid" role="img" aria-label="近月 ATM 隐含波动率与远近视差价差"></div>
       <p class="chart-note long"><i style="background:rgba(0,0,102,.55)"></i>
-        <b>怎么看：</b>波动率的绝对水平决定期权贵不贵，也决定 skew 交易的赔率——<b>低波动环境下买保护的性价比最高</b>（便宜、且后续波动率均值回归的方向对你有利）。三条线的相对位置是期限结构：正常上倾（远月更贵）说明市场预期波动回升；倒挂说明近端有事件在定价。</p>
+        <b>怎么看：</b>波动率的绝对水平决定期权贵不贵，也决定 skew 交易的赔率——<b>低波动 + 低 skew 是买保护性价比最高的组合</b>。价差柱持续为正说明市场预期波动回升；突然转负通常是短期事件（数据、会议、政策）被打进近月。</p>
+    </section>
+  </div>
+
+  <div class="grid-2 equal">
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>偏度的期限结构 <span>pp</span></h2>
+          <p class="desc">当日 RR25 对比样本均值。高于均值＝该期限的保护相对更贵。</p>
+        </div>
+      </div>
+      <div id="chartTerm" class="chart short" role="img" aria-label="RR25 期限结构：当日与样本均值对比"></div>
     </section>
 
     <section class="panel">
       <div class="panel-head">
         <div>
-          <h2>偏度的期限结构 <span>pp</span></h2>
-          <p class="desc">同一天三个到期的 RR25。近月通常最陡——事件与情绪先在短端定价。</p>
+          <h2>RR25 历史分布 <span>天</span></h2>
+          <p class="desc">近月 RR25 的分布直方图，红线标出当前值所在区间——分位数就是这么来的。</p>
         </div>
       </div>
-      <div id="chartTerm" class="chart short" role="img" aria-label="RR25 期限结构"></div>
-      <p class="chart-note long"><i style="background:rgba(199,0,11,.55)"></i>
-        <b>怎么看：</b>近月 RR25 明显高于次月＝短期恐慌定价，通常几天内衰减，是<b>卖近月 skew</b> 的窗口；近月反低于次月＝短端被追涨情绪压平，往往是<b>买近月保护</b>的便宜时点。</p>
+      <div id="chartHist" class="chart short" role="img" aria-label="RR25 历史分布直方图"></div>
     </section>
   </div>
 
