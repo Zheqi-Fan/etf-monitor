@@ -62,7 +62,7 @@
   if (top) {
     $('#takeawayText').innerHTML =
       `近 20 日核心池 <b class="${total20 >= 0 ? 'pos' : 'neg'}">${dirTxt} ${total20 >= 0 ? '+' : '−'}${num(Math.abs(total20), 0, false)} 亿</b>，位于过去一年 <b>${pctTxt(latest.rank20)}</b> 分位；` +
-      `6 条宽基中 <b>${latest.breadth ?? '—'}</b> 条为正；结构上 <b>${top.name}</b> 贡献 <b>${num(top.v, 0)} 亿</b>（${share(top.v)}%）` +
+      `${latest.n_families ?? 9} 条宽基中 <b>${latest.breadth ?? '—'}</b> 条为正；结构上 <b>${top.name}</b> 贡献 <b>${num(top.v, 0)} 亿</b>（${share(top.v)}%）` +
       (second ? `，<b>${second.name}</b> ${num(second.v, 0)} 亿（${share(second.v)}%）。` : '。');
   }
 
@@ -139,7 +139,7 @@
   /* ---------------- verification ---------------- */
   (function renderVerify() {
     const rOk = latest.rank20 !== null && latest.rank20 !== undefined && latest.rank20 >= 90;
-    const bOk = (latest.breadth || 0) >= 4;
+    const bOk = (latest.breadth || 0) >= Math.ceil((latest.n_families || 6) * 2 / 3);
     const tOk = latest.etf_turnover_ratio !== null && latest.etf_turnover_ratio !== undefined && latest.etf_turnover_ratio >= 1.2;
     const checks = [
       {

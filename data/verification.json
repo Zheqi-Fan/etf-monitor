@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-02 09:03",
+ "generated_at": "2026-12-02 09:26",
  "asof": "2026-12-01",
  "thresholds": {
   "warn": 1.0,
@@ -165,6 +165,46 @@
    "source": "深交所份额",
    "days": 17,
    "share_dev_pct": 0.0,
+   "nav_dev_pct": 0.0,
+   "status": "ok"
+  },
+  {
+   "code": "159949",
+   "name": "创业板50ETF华安",
+   "exch": "SZ",
+   "source": "深交所份额",
+   "days": 17,
+   "share_dev_pct": 0.0,
+   "nav_dev_pct": 0.0,
+   "status": "ok"
+  },
+  {
+   "code": "563360",
+   "name": "中证A500ETF华泰柏瑞",
+   "exch": "SH",
+   "source": "新浪净值",
+   "days": 0,
+   "share_dev_pct": null,
+   "nav_dev_pct": 0.0,
+   "status": "ok"
+  },
+  {
+   "code": "159338",
+   "name": "中证A500ETF国泰",
+   "exch": "SZ",
+   "source": "深交所份额",
+   "days": 17,
+   "share_dev_pct": 0.0,
+   "nav_dev_pct": 0.0,
+   "status": "ok"
+  },
+  {
+   "code": "563300",
+   "name": "中证2000ETF华泰柏瑞",
+   "exch": "SH",
+   "source": "新浪净值",
+   "days": 0,
+   "share_dev_pct": null,
    "nav_dev_pct": 0.0,
    "status": "ok"
   }

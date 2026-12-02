@@ -60,12 +60,18 @@ ETFS = [
     dict(code="159922", name="中证500ETF嘉实",     ex="SZ", family="中证500", tier=1, index="000905"),
     dict(code="159629", name="中证1000ETF富国",    ex="SZ", family="中证1000", tier=1, index="000852"),
     dict(code="159633", name="中证1000ETF易方达",  ex="SZ", family="中证1000", tier=1, index="000852"),
+    # 2026-12 扩容：补创业板50、中证A500、中证2000 三条此前完全没覆盖的宽基
+    dict(code="159949", name="创业板50ETF华安",    ex="SZ", family="创业板50", tier=1, index="399673"),
+    dict(code="563360", name="中证A500ETF华泰柏瑞", ex="SH", family="中证A500", tier=1, index="000510"),
+    dict(code="159338", name="中证A500ETF国泰",    ex="SZ", family="中证A500", tier=1, index="000510"),
+    dict(code="563300", name="中证2000ETF华泰柏瑞", ex="SH", family="中证2000", tier=1, index="932000"),
 ]
 
 CORE = [e for e in ETFS if e["tier"] == 1]
 EXTENDED = [e for e in ETFS if e["tier"] == 2]
 
-FAMILIES = ["沪深300", "上证50", "中证500", "中证1000", "创业板", "科创50"]
+FAMILIES = ["沪深300", "上证50", "中证500", "中证1000", "创业板", "创业板50",
+            "科创50", "中证A500", "中证2000"]
 
 INDEXES = {
     "000300": dict(secid="1.000300", name="沪深300"),
@@ -74,6 +80,9 @@ INDEXES = {
     "000016": dict(secid="1.000016", name="上证50"),
     "000688": dict(secid="1.000688", name="科创50"),
     "399006": dict(secid="0.399006", name="创业板指"),
+    "399673": dict(secid="0.399673", name="创业板50"),
+    "000510": dict(secid="1.000510", name="中证A500"),
+    "932000": dict(secid="1.932000", name="中证2000"),
     "000001": dict(secid="1.000001", name="上证指数"),
     "399106": dict(secid="0.399106", name="深证综指"),
 }
