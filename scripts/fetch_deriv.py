@@ -153,9 +153,14 @@ def build_crowding(payload):
         market = ds.fetch_market_margin(START)
     except Exception as ex:
         print(f"   [crowd] 全市场两融失败 {str(ex)[:60]}")
+    mkt_dates, mkt_vals = [], []
     if len(market):
         market = market.assign(mkt_rzye=pd.to_numeric(market["rzye"], errors="coerce") / 1e8)
         agg = agg.merge(market[["date", "mkt_rzye"]], on="date", how="left")
+        # 交易所口径的市场两融比逐只 ETF 的 margin_detail 先入库；若跟着 agg 的
+        # 日期走，最后一天会被截掉。单独留一条自己的日期轴。
+        mkt_dates = [str(d) for d in market["date"]]
+        mkt_vals = [None if pd.isna(v) else round(float(v), 2) for v in market["mkt_rzye"]]
     else:
         agg["mkt_rzye"] = None
 
@@ -179,7 +184,8 @@ def build_crowding(payload):
             "f20pct": e.get("f20pct"),
         })
     rows.sort(key=lambda x: -(x["rz"] or 0))
-    return {"series": agg, "etfs": rows, "asof": last_day}
+    return {"series": agg, "etfs": rows, "asof": last_day,
+            "mkt_dates": mkt_dates, "mkt_vals": mkt_vals}
 
 
 def build_citic_net_short(days=40):
@@ -298,6 +304,8 @@ def main():
             "rz_pct": [_r(v, 3) for v in agg["rz_pct"]],
             "aum": [_r(v, 1) for v in agg["aum"]],
             "mkt_rz": [_r(v, 1) for v in agg["mkt_rzye"]],
+            "mkt_dates": crowd.get("mkt_dates") or cdates,
+            "mkt_only": crowd.get("mkt_vals") or [],
             "etfs": crowd["etfs"],
         }
 

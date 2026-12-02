@@ -195,9 +195,14 @@ def fetch_top10(pro):
 
 
 def fetch_ah():
-    """AH 溢价指数：东财实时快照（f43 现价、f170 涨跌幅、f86 时间戳）。"""
+    """AH 溢价指数：东财实时快照（f43 现价、f170 涨跌幅、f86 时间戳）。
+
+    东财 push2 会间歇性 502，_get 内部已有指数退避重试；
+    仍失败时回落到 ah_history.csv 的最近一条，并在 as_of 里保留原始时间，
+    避免把旧值当成实时值展示。
+    """
     try:
-        d = json.loads(_get(EM_QUOTE, referer="https://quote.eastmoney.com/")).get("data") or {}
+        d = json.loads(_get(EM_QUOTE, referer="https://quote.eastmoney.com/", tries=5)).get("data") or {}
         if not d or d.get("f43") in (None, "-"):
             raise RuntimeError("空数据")
         scale = 10 ** int(d.get("f59") or 2)
@@ -207,14 +212,37 @@ def fetch_ah():
         at = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M") if ts else None
         return px, chg, at
     except Exception as e:
-        print(f"AH 溢价抓取失败：{str(e)[:70]}")
-        return None, None, None
+        print(f"AH 溢价实时抓取失败：{str(e)[:60]}，回落到历史快照")
+        px, at = _last_ah_snapshot()
+        return px, None, at
 
 
-def record_ah(px, at):
-    """东财不提供 AH 溢价的历史 K 线，这里每天落一条快照，慢慢攒成序列。"""
+def _last_ah_snapshot():
+    """ah_history.csv 里最近一条快照 → (值, '日期 快照')。"""
+    if not os.path.exists(AH_CSV):
+        return None, None
+    try:
+        rows = [ln.strip().split(",") for ln in open(AH_CSV, encoding="utf-8-sig") if ln.strip()]
+        body = [r for r in rows if len(r) == 2 and not r[0].startswith("date")]
+        if not body:
+            return None, None
+        body.sort()
+        d, v = body[-1]
+        return round(float(v), 2), d + " 快照"
+    except Exception:
+        return None, None
+
+
+def record_ah(px, at, live=True):
+    """东财不提供 AH 溢价的历史 K 线，这里每天落一条快照，慢慢攒成序列。
+
+    返回 CSV 里的总条数；实时抓取失败（live=False）时不写入，但仍要报出
+    已累计的天数，否则页面会把「拿不到今天的值」误显示成「一条都没有」。
+    """
     if px is None or not at:
-        return 0
+        return _count_ah()
+    if not live:
+        return _count_ah()
     day = at[:10]
     rows = []
     if os.path.exists(AH_CSV):
@@ -230,6 +258,16 @@ def record_ah(px, at):
     return len(body)
 
 
+def _count_ah():
+    if not os.path.exists(AH_CSV):
+        return 0
+    try:
+        return sum(1 for ln in open(AH_CSV, encoding="utf-8-sig")
+                   if ln.strip() and not ln.startswith("date"))
+    except Exception:
+        return 0
+
+
 def main():
     import tushare as ts
     import config
@@ -242,7 +280,8 @@ def main():
     south = fetch_southbound(pro)
     top_date, top10 = fetch_top10(pro)
     ah, ah_chg, ah_at = fetch_ah()
-    ah_days = record_ah(ah, ah_at)
+    ah_live = bool(ah_at) and not str(ah_at).endswith("快照")
+    ah_days = record_ah(ah, ah_at, live=ah_live)
 
     # 以港股通交易日为主轴：南向只在两地同时开市时才有数据
     # ggt_daily 的日期是 YYYYMMDD，腾讯是 YYYY-MM-DD，先统一再对齐
@@ -320,7 +359,8 @@ def main():
     print(f"最新 恒指 {hsi[-1]} / 恒生科技 {hstech[-1]}；"
           f"南向净买入 {net[-1]} 亿，20日 {net20[-1]} 亿，年内 {doc['meta']['south_ytd']} 亿")
     if ah:
-        print(f"AH 溢价 {ah}（{ah_chg:+.2f}%，{ah_at}）")
+        tail = f"{ah_chg:+.2f}%" if ah_chg is not None else "涨跌幅未知"
+        print(f"AH 溢价 {ah}（{tail}，{ah_at}）")
     return 0
 
 

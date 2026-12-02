@@ -271,7 +271,11 @@
     });
 
     /* ---- 融资余额变化：监控窗（指标条 + 日变化柱） ---- */
-    const mkt = C.mkt_rz || [];
+    // 市场两融（交易所口径）与核心池 margin_detail 入库时间不同步，
+    // 有独立日期轴时优先用它，否则监控窗会被逐只 ETF 的进度截断。
+    const mktDates = (C.mkt_dates && C.mkt_only && C.mkt_only.length === C.mkt_dates.length)
+      ? C.mkt_dates : C.dates;
+    const mkt = (C.mkt_only && C.mkt_only.length === mktDates.length) ? C.mkt_only : (C.mkt_rz || []);
     const mktN = mkt.length;
     const dMkt = mkt.map((v, k) => (k === 0 || v == null || mkt[k - 1] == null)
       ? null : +(v - mkt[k - 1]).toFixed(2));
@@ -310,7 +314,7 @@
     const segsEl = $('#mktSegs');
     if (segsEl) segsEl.innerHTML = mktSegsHtml();
     const asofEl = $('#mktAsOf');
-    if (asofEl) asofEl.textContent = mktOk ? C.dates[mktN - 1] : '—';
+    if (asofEl) asofEl.textContent = mktOk ? mktDates[mktN - 1] : '—';
     const streakEl = $('#mktStreak');
     if (streakEl) streakEl.textContent = mktStreakTxt();
 
@@ -318,7 +322,7 @@
       const el = $('#mktReadout');
       if (!el || !mktOk) return null;
       const d = dMkt[k];
-      el.innerHTML = `<time>${C.dates[k]}</time><span>余额日变化</span>`
+      el.innerHTML = `<time>${mktDates[k]}</time><span>余额日变化</span>`
         + `<b class="${d == null ? '' : cls(d)}">${d == null ? '—' : num(d, 2) + ' 亿元'}</b>`;
       return d;
     };
@@ -331,7 +335,7 @@
       function drawMkt() {
         const span = SPAN[mktState.range];
         const i0 = span ? Math.max(0, mktN - span) : 0;
-        const ds = C.dates.slice(i0);
+        const ds = mktDates.slice(i0);
         const dd = dMkt.slice(i0);
         const lastK = ds.length - 1;
         const absMax = Math.max(1, ...dd.filter(v => v !== null).map(Math.abs));
@@ -346,7 +350,7 @@
             formatter: p => {
               const k = i0 + p[0].dataIndex;
               const d = dMkt[k];
-              return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${C.dates[k]}</div>`
+              return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${mktDates[k]}</div>`
                 + `<div style="display:flex;justify-content:space-between;gap:22px"><span>余额日变化</span>`
                 + `<b style="font-family:monospace;color:${d >= 0 ? '#ffb9c2' : '#8fe0c5'}">${d == null ? '—' : num(d, 2) + ' 亿元'}</b></div>`
                 + `<div style="display:flex;justify-content:space-between;gap:22px"><span>融资余额</span>`

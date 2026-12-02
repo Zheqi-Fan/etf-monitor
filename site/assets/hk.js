@@ -48,7 +48,9 @@
         sub: '国企指数 ' + num((H.hscei || [])[idx], 0, false)
            + ' · 恒生科技 ' + num(H.hstech[idx], 0, false), color: GOLD },
       { label: 'AH 溢价指数', v: M.ah === null || M.ah === undefined ? '—' : num(M.ah, 2, false),
-        sub: (M.ah_chg === null || M.ah_chg === undefined ? '仅当前值' : num(M.ah_chg, 2) + '%')
+        sub: (M.ah_chg === null || M.ah_chg === undefined
+              ? (String(M.ah_at || '').replace(' 快照', '') || '仅当前值')
+              : num(M.ah_chg, 2) + '%')
           + (M.ah_hist_days > 1 ? ` · 已累计 ${M.ah_hist_days} 个交易日快照` : ' · 该指数无公开历史，本站起每日快照'), color: '#5b7cc4' },
     ];
     kp.innerHTML = items.map(k => `

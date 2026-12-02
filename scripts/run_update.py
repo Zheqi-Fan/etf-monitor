@@ -136,20 +136,52 @@ def write_status(status, publish, detail="", elapsed=0, extra=None):
     return payload
 
 
-def _hk_stale(days):
-    """data/hk_data.js 的 mtime 是否超过 days 天。"""
-    path = os.path.join(ROOT, "data", "hk_data.js")
+def _js_data(name, var):
+    """读 data/ 下 window.VAR={...}; 形式的生成文件，失败返回 None。"""
+    path = os.path.join(ROOT, "data", name)
+    if not os.path.exists(path):
+        return None
+    try:
+        src = open(path, encoding="utf-8").read()
+        i = src.index("window." + var + "=") + len("window." + var + "=")
+        return json.loads(src[i:src.rindex(";")])
+    except Exception:
+        return None
+
+
+def _mtime_stale(name, days):
+    path = os.path.join(ROOT, "data", name)
     if not os.path.exists(path):
         return True
     return (time.time() - os.path.getmtime(path)) > days * 86400
+
+
+def _lags_main(got):
+    """子页数据截止日是否落后于主看板的最后交易日。
+
+    只看 mtime 会漏刷新：手动补跑一次后 mtime 变新，次日定时任务就判成
+    「新鲜」而跳过，页面于是停在上一个交易日。必须看数据内容本身。
+    """
+    end = _data_end()
+    return bool(got) and bool(end) and got < end
+
+
+def _hk_stale(days):
+    """港股数据是否该刷新：内容落后于主看板，或文件超过 days 天没动。"""
+    d = _js_data("hk_data.js", "HK_DATA")
+    asof = ((d or {}).get("meta") or {}).get("asof")
+    if not asof:
+        return True
+    return _lags_main(asof) or _mtime_stale("hk_data.js", days)
 
 
 def _intraday_stale(days):
-    """data/intraday_data.json 是否超过 days 天没更新（盘中放量基准，每个交易日都该刷）。"""
-    path = os.path.join(ROOT, "data", "intraday_data.json")
-    if not os.path.exists(path):
+    """盘中放量基准每个交易日都要重算：asof 落后于主看板即刷新。"""
+    d = _js_data("intraday_data.js", "INTRADAY_BASE")
+    asof = (d or {}).get("asof")
+    if not asof:
         return True
-    return (time.time() - os.path.getmtime(path)) > days * 86400
+    return _lags_main(asof) or _mtime_stale("intraday_data.js", days)
 
 
 def _fomc_stale(days):
