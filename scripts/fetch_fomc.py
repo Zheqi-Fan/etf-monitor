@@ -154,77 +154,86 @@ def parse_rates(html):
 # 中国多数会议没有年初就公布的准确日期，只有惯例窗口。所以这里按「旬」给区间：
 #   上旬 1-10 / 中旬 11-20 / 下旬 21-月末
 # 宁可模糊也不编造：exact=True 的只有两会（3/5 开幕）、进博会（11/5）、LPR（每月 20 日）。
-SOURCES = {
-    "gov": ("中国政府网 · 要闻", "https://www.gov.cn/yaowen/"),
-    "npc": ("中国人大网", "http://www.npc.gov.cn/"),
-    "pbc": ("中国人民银行 · LPR 历史数据",
-            "http://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125440/125838/125888/index.html"),
-    "mof": ("财政部 · 财政新闻", "http://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/"),
-    "moa": ("农业农村部", "http://www.moa.gov.cn/"),
-    "ciie": ("中国国际进口博览会官网", "https://www.ciie.org/"),
-    "boao": ("博鳌亚洲论坛官网", "http://www.boaoforum.org/"),
-    "sh": ("上海市人民政府（陆家嘴论坛主办方）", "https://www.shanghai.gov.cn/"),
-}
+from urllib.parse import quote
+
+# 每个会议链到「该类通稿实际发布的地方」：有专用栏目就给栏目，没有就给官方站内搜索
+SRC_CPC = ("人民网 · 中国共产党新闻网", "http://cpc.people.com.cn/")
+SRC_NPC = ("中国人大网", "http://www.npc.gov.cn/npc/index.html")
+SRC_PBC = ("人民银行 · 贷款市场报价利率(LPR)",
+           "http://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125440/3876551/index.html")
+SRC_MOF = ("财政部 · 财政新闻", "http://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/")
+SRC_MOA = ("农业农村部 · 新闻", "http://www.moa.gov.cn/xw/zwdt/")
+SRC_CIIE = ("中国国际进口博览会官网", "https://www.ciie.org/zbh/index.html")
+SRC_BOAO = ("博鳌亚洲论坛官网", "http://www.boaoforum.org/")
+SRC_SHJRJ = ("上海市地方金融管理局 · 陆家嘴论坛", "http://jrj.sh.gov.cn/")
+
+
+def gov_search(q):
+    """中国政府网站内搜索：没有专用栏目时用它，落地即是该会议的通稿列表。"""
+    return (f"中国政府网 · 搜索「{q}」",
+            "https://sousuo.www.gov.cn/sousuo/search.shtml?code=17da70961a7&searchWord="
+            + quote(q))
+
 
 # month / xun(1上 2中 3下) / dur（会期天数）/ exact（是否确切日期）
 CHINA_RULES = [
     {"name": "全国两会", "m": 3, "day": 5, "dur": 7, "exact": True, "type": "定调", "weight": 5,
-     "src": "npc",
+     "src": SRC_NPC,
      "what": "政府工作报告：GDP 目标、赤字率、专项债额度、货币政策基调；部委发布会密集",
      "note": "3 月 5 日开幕为固定安排，会期 7~10 天"},
     {"name": "博鳌亚洲论坛", "m": 3, "xun": (3, 3), "dur": 4, "exact": False, "type": "对外", "weight": 2,
-     "src": "boao",
+     "src": SRC_BOAO,
      "what": "亚洲一体化与开放表态，常伴随外资预期变化",
      "note": "近年均在 3 月下旬（2024：3/26~29，2025：3/25~28）"},
     {"name": "政治局会议（分析经济）", "m": 4, "xun": (3, 3), "dur": 1, "exact": False, "type": "定调", "weight": 4,
-     "src": "gov",
+     "src": SRC_CPC,
      "what": "一季度经济定调，判断政策是否需要加码",
      "note": "近年均在 4 月下旬（2024：4/30，2025：4/25）"},
     {"name": "陆家嘴论坛", "m": 6, "xun": (2, 2), "dur": 2, "exact": False, "type": "监管", "weight": 3,
-     "src": "sh",
+     "src": SRC_SHJRJ,
      "what": "央行／金融监管总局／证监会高层同台，常有金融开放与监管口径的增量信息",
      "note": "近年均在 6 月中旬（2024：6/19~20，2025：6/18~19）"},
     {"name": "政治局会议（分析经济）", "m": 7, "xun": (3, 3), "dur": 1, "exact": False, "type": "定调", "weight": 4,
-     "src": "gov",
+     "src": SRC_CPC,
      "what": "年中定调，部署下半年；对地产、地方债的表述变化最受关注",
      "note": "近年均在 7 月下旬（2024：7/30，2025：7/30）"},
     {"name": "中国国际进口博览会", "m": 11, "day": 5, "dur": 6, "exact": True, "type": "对外", "weight": 2,
-     "src": "ciie",
+     "src": SRC_CIIE,
      "what": "对外开放与采购承诺，领导人讲话常涉关税与准入",
      "note": "每年 11 月 5~10 日，上海，日期固定"},
     {"name": "政治局会议（分析经济）", "m": 12, "xun": (1, 1), "dur": 1, "exact": False, "type": "定调", "weight": 4,
-     "src": "gov",
+     "src": SRC_CPC,
      "what": "为中央经济工作会议定调，可提前判断次年政策力度",
      "note": "近年多在 12 月上旬（2024：12/9）"},
     {"name": "中央经济工作会议", "m": 12, "xun": (2, 2), "dur": 2, "exact": False, "type": "定调", "weight": 5,
-     "src": "gov",
+     "src": gov_search("中央经济工作会议"),
      "what": "一年中权重最高的经济会议：次年财政赤字、货币取向、重点任务排序",
      "note": "近年多在 12 月中旬（2023：12/11~12，2024：12/11~12）；2021 年曾在 12/8"},
     {"name": "中央农村工作会议", "m": 12, "xun": (3, 3), "dur": 2, "exact": False, "type": "产业", "weight": 2,
-     "src": "moa",
+     "src": SRC_MOA,
      "what": "三农部署，通常紧随中央一号文件起草",
      "note": "近年均在 12 月下旬（2023：12/19~20，2024：12/17~18）"},
     {"name": "全国财政工作会议", "m": 12, "xun": (3, 3), "dur": 2, "exact": False, "type": "定调", "weight": 3,
-     "src": "mof",
+     "src": SRC_MOF,
      "what": "次年财政支出强度、专项债与化债安排的具体落地",
      "note": "近年均在 12 月下旬（2023：12/21~22，2024：12/23~24）"},
 ]
 
 CHINA_IRREGULAR = [
     {"name": "中央全会（三中／四中全会）", "last": "2025-10-20", "cycle": "约每年 1 次，不定期",
-     "src": "gov",
+     "src": SRC_CPC,
      "what": "三中全会定改革、四中全会定五年规划建议；会议前后的政策预期往往比会议本身更能驱动市场"},
     {"name": "中央金融工作会议", "last": "2023-10-30", "cycle": "约五年一次",
-     "src": "gov",
+     "src": gov_search("中央金融工作会议"),
      "what": "金融监管顶层设计（2023 年提出「金融强国」），下次预计 2028 年前后"},
     {"name": "中央城市工作会议", "last": "2025-07-14", "cycle": "约十年一次",
-     "src": "gov",
+     "src": gov_search("中央城市工作会议"),
      "what": "城市更新与房地产长效机制，2025 年为时隔十年重启"},
     {"name": "一带一路国际合作高峰论坛", "last": "2023-10-17", "cycle": "约两年一次（不固定）",
-     "src": "gov",
+     "src": gov_search("一带一路国际合作高峰论坛"),
      "what": "对外投资与基建订单，相关板块的事件驱动"},
     {"name": "民营企业座谈会", "last": "2025-02-17", "cycle": "不定期",
-     "src": "gov",
+     "src": gov_search("民营企业座谈会"),
      "what": "民企定心丸，历史上多次成为风险偏好转折点"},
 ]
 
@@ -260,8 +269,7 @@ def build_china_events(years):
                 "label": label, "xun": xun_txt, "exact": r["exact"],
                 "type": r["type"], "weight": r["weight"],
                 "what": r["what"], "note": r["note"],
-                "src": r["src"], "src_name": SOURCES[r["src"]][0],
-                "src_url": SOURCES[r["src"]][1],
+                "src_name": r["src"][0], "src_url": r["src"][1],
             })
         # LPR：每月 20 日报价，遇周末顺延
         for m in range(1, 13):
@@ -274,7 +282,7 @@ def build_china_events(years):
                 "type": "货币", "weight": 1,
                 "what": "1 年期与 5 年期 LPR；降息节奏的直接读数",
                 "note": "每月 20 日，遇节假日顺延",
-                "src": "pbc", "src_name": SOURCES["pbc"][0], "src_url": SOURCES["pbc"][1],
+                "src_name": SRC_PBC[0], "src_url": SRC_PBC[1],
             })
     out.sort(key=lambda x: x["start"])
     return out
@@ -342,8 +350,9 @@ def main():
         "rates": rates,
         "current": current,
         "china": {"events": china_events,
-                  "irregular": [{**x, "src_name": SOURCES[x["src"]][0],
-                                 "src_url": SOURCES[x["src"]][1]} for x in CHINA_IRREGULAR]},
+                  "irregular": [{**{k: v for k, v in x.items() if k != "src"},
+                                 "src_name": x["src"][0], "src_url": x["src"][1]}
+                                for x in CHINA_IRREGULAR]},
     }
 
     with open(OUT_JSON, "w", encoding="utf-8") as f:
