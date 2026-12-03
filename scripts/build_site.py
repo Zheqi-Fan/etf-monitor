@@ -19,7 +19,7 @@ DATA = os.path.join(ROOT, "data")
 DIST = os.path.join(ROOT, "dist")
 
 PAGES = ["index.html", "method.html", "basis.html", "crowding.html",
-         "fomc.html", "econ.html", "hk.html", "options.html", "margin.html"]
+         "fomc.html", "econ.html", "hk.html", "options.html"]
 
 ASSETS = [
     "style.css", "app.js", "realtime.js", "deriv.js", "fomc.js", "econ.js", "hk.js", "options.js", "margin_ashare.js",

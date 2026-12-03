@@ -756,6 +756,23 @@ tr.etf-row.dim td{opacity:.92}
 .rows{display:flex;flex-direction:column;gap:16px}
 .rows>*{min-width:0}
 
+/* 合并页的大分段标题：把两块互不相干的口径分开 */
+.sec-div{
+  display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;
+  margin:8px 0 10px;padding-bottom:8px;border-bottom:1px solid var(--line);
+}
+.sec-div .sd-num{
+  font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--faint);
+  text-transform:uppercase;white-space:nowrap;
+}
+.sec-div h2{font-size:17px;margin:0;letter-spacing:-.01em;font-weight:700;color:var(--ink)}
+.sec-div p{margin:0;font-size:11.5px;color:var(--muted);flex:1;min-width:180px}
+@media (max-width:640px){
+  .sec-div{margin:14px 0 10px}
+  .sec-div h2{font-size:15px}
+  .sec-div p{flex-basis:100%;order:3;min-width:0}
+}
+
 /* 期权页：图上方的一行读数提示（当前值 + 分位 + 中位） */
 .opt-hint{
   display:flex;align-items:center;gap:8px;flex-wrap:wrap;

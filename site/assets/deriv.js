@@ -237,7 +237,8 @@
         { label: '融资余额 / 核心池规模', v: pct, unit: '%', sub: '越高越拥挤', color: RED },
         { label: '核心池融券余额', v: rq, unit: '亿', sub: '反向/对冲存量', color: GREEN },
         { label: '期货主力持仓量', v: oiTotal, unit: '手', sub: '4 品种合计，对冲盘规模', color: BLUE },
-        { label: '全市场两融余额', v: C.mkt_rz[i], unit: '亿', sub: '风险偏好背景', color: '#5b7cc4' },
+        { label: '核心池两融合计', v: (rz == null || rq == null) ? null : rz + rq, unit: '亿',
+          sub: '融资＋融券存量', color: '#5b7cc4' },
       ];
       kp.innerHTML = items.map(k => `
         <div class="kpi" style="border-top:2px solid ${k.color}">

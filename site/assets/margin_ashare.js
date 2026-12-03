@@ -38,10 +38,12 @@
   const I = D.index || {}, R = D.rz || {}, R2 = D.ratio || {};
 
   /* ---------------- 头部 ---------------- */
-  $('#mmFrom').textContent = M.from || '—';
-  $('#mmDays').textContent = N;
-  $('#mmAsOf').textContent = M.asof || '—';
-  $('#mmCalibDate').textContent = M.asof || '—';
+  // 本模块并入「拥挤度与头寸」页后，头部 id 可能缺席，逐个判空
+  const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  set('mmFrom', M.from || '—');
+  set('mmDays', N);
+  set('mmAsOf', M.asof || '—');
+  set('mmCalibDate', M.asof || '—');
 
   /* ---------------- 口径标注 ---------------- */
   (function caliber() {

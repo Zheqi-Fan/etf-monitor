@@ -286,6 +286,7 @@ ETF Monitor/
 │       ├── app.js            主页图表与交互
 │       ├── realtime.js       盘中申购压力面板
 │       ├── deriv.js  fomc.js  econ.js  hk.js    各子页逻辑
+│       ├── margin_ashare.js  全市场两融（并入 crowding.html）
 │       ├── favicon.svg  preview.png
 │       └── vendor/           第三方库，本地打包、离线可用
 │           ├── echarts.min.js
