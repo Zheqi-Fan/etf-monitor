@@ -98,39 +98,53 @@
   const TYPE_CN = { '定调': '#000066', '货币': '#a8890a', '监管': '#6a4a9c',
     '对外': '#0d7a63', '产业': '#c86e14', '美联储': '#c7000b' };
   const away = d => Math.round((new Date(d) - new Date(today)) / 86400000);
+  // 旬窗口可能「已开始但未结束」，直接写 D--2~7 会很难看
+  const dSpan = x => {
+    const d0 = away(x.start), d1 = away(x.end);
+    if (x.exact) return d0 === 0 ? '今天' : (d0 < 0 ? '已过' : 'D-' + d0);
+    if (d0 < 0 && d1 >= 0) return '剩 ' + d1 + ' 天';
+    return 'D-' + d0 + '~' + d1;
+  };
 
   (function upcoming() {
     const box = $('#upFlow');
     if (!box) return;
-    const HORIZON = 90;
+    const HORIZON = 180;
     const items = [];
     meetings.forEach(m => {
       if (m.end < today) return;
-      items.push({ start: m.end, name: 'FOMC 决议', type: '美联储',
-        sub: m.sep ? '含 SEP 点阵图' : '常规会议', weight: m.sep ? 4 : 3, fixed: true });
+      items.push({ start: m.end, end: m.end, label: m.end.slice(5), exact: true,
+        name: 'FOMC 决议', type: '美联储', weight: m.sep ? 4 : 3,
+        sub: m.sep ? '含 SEP 点阵图' : '常规会议',
+        src_name: '美联储', src_url: 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm' });
     });
     CN.forEach(e => {
       if (e.end < today) return;
-      items.push({ start: e.start, name: e.name, type: e.type,
-        sub: e.what, weight: e.weight, fixed: e.fixed });
+      items.push(e);
     });
-    // 90 天视图只留权重 ≥2 的：LPR 每月都有，放进来会淹掉真正重要的会议
+    // 6 个月视图只留权重 ≥2 的：LPR 每月都有，放进来会淹掉真正重要的会议
     const soon = items.filter(x => x.weight >= 2 && away(x.start) <= HORIZON)
       .sort((a, b) => a.start < b.start ? -1 : 1);
     const rng = $('#upRange');
-    if (rng) rng.textContent = soon.length ? soon[0].start + ' ~ ' + soon[soon.length - 1].start : '—';
-    if (!soon.length) { box.innerHTML = '<p class="desc">未来 90 天没有记录在案的会议。</p>'; return; }
+    if (rng) {
+      const end = new Date(new Date(today).getTime() + HORIZON * 86400000).toISOString().slice(0, 10);
+      rng.textContent = today + ' ~ ' + end;
+    }
+    if (!soon.length) { box.innerHTML = '<p class="desc">未来 6 个月没有记录在案的会议。</p>'; return; }
     box.innerHTML = soon.map(x => {
-      const d = away(x.start), c = TYPE_CN[x.type] || '#69707f';
+      const span = dSpan(x);
+      const c = TYPE_CN[x.type] || '#69707f';
       const big = x.weight >= 4;
       return `<div class="up${big ? ' up-big' : ''}">
-        <span class="up-date">${x.start.slice(5)}<em>${d === 0 ? 'today' : 'D-' + d}</em></span>
+        <span class="up-date">${x.label}<em>${span}</em></span>
         <span class="up-dot" style="background:${c}"></span>
         <span class="up-body">
           <b>${x.name}</b>
           <span class="up-tag" style="color:${c};border-color:${c}">${x.type}</span>
-          ${x.fixed ? '' : '<span class="up-est">预计</span>'}
-          <em>${x.sub || ''}</em>
+          ${x.exact ? '' : '<span class="up-est">按惯例</span>'}
+          <em>${x.sub || x.what || ''}</em>
+          <a class="up-src" href="${x.src_url}" target="_blank" rel="noopener"
+             title="${x.src_name}">${x.src_name} &#8599;</a>
         </span>
       </div>`;
     }).join('');
@@ -146,17 +160,20 @@
     if (!rows.length) { tb.innerHTML = '<tr><td colspan="6" class="muted">无数据</td></tr>'; return; }
     tb.innerHTML = rows.map(e => {
       const c = TYPE_CN[e.type] || '#69707f';
-      const d = away(e.start);
       const w = '★'.repeat(Math.min(e.weight, 5));
       return `<tr${e.weight >= 5 ? ' style="background:#f8f9fd"' : ''}>
-        <td class="mono" style="white-space:nowrap">${e.start}${e.start !== e.end ? ' ~ ' + e.end.slice(5) : ''}
-          <em class="cn-away">${d === 0 ? '今天' : d > 0 ? 'D-' + d : ''}</em></td>
+        <td style="white-space:nowrap">
+          <span class="cn-when ${e.exact ? 'cn-exact' : ''}">${e.label}</span>
+          <em class="cn-away">${dSpan(e)}</em>
+        </td>
         <td><b>${e.name}</b></td>
         <td><span class="cn-type" style="color:${c};border-color:${c}">${e.type}</span></td>
         <td style="color:${GOLD};white-space:nowrap;font-size:10px">${w}</td>
         <td style="font-size:11.5px;color:var(--muted)">${e.what}</td>
         <td style="font-size:11px;color:var(--faint)">
-          ${e.fixed ? '<b>固定</b>' : '预计'} · ${e.note}</td>
+          ${e.exact ? '确切' : '按惯例'} · ${e.note}<br>
+          <a class="cn-src" href="${e.src_url}" target="_blank" rel="noopener">${e.src_name} &#8599;</a>
+        </td>
       </tr>`;
     }).join('');
   })();
@@ -172,7 +189,9 @@
         <span class="irr-cycle">${x.cycle}</span>
       </div>
       <p>${x.what}</p>
-      <span class="irr-last">上次：${x.last}</span>
+      <span class="irr-last">上次：${x.last}
+        <a class="cn-src" href="${x.src_url}" target="_blank" rel="noopener">${x.src_name} &#8599;</a>
+      </span>
     </div>`).join('');
   })();
 
