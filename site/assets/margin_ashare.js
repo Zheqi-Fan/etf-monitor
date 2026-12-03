@@ -135,7 +135,8 @@
   }
   // 默认 1 年；比率图要看完整区间请点「全部」（全样本 1.55~2.46%）
   // z：底部滑块当前的百分比窗口；null 表示还没拖过，回落到 state.range 的预设
-  const state = { idx: 'sh', range: '1y', ma: 'ma20', z: null };
+  // 均线按图独立：余额图、杠杆率图、买入占比图各有自己的 MA20/MA60
+  const state = { idx: 'sh', range: '1y', ma: { bal: 'ma20', mv: 'ma20', buy: 'ma20' }, z: null };
   const extraTimeCharts = [];   // 后建的时间轴图，稍后一起挂到联动组
   const SPAN = { '1y': 244, '3y': 732, 'all': null };
   function rangeZoom() {
@@ -144,12 +145,12 @@
     return { start: (1 - span / N) * 100, end: 100 };
   }
   const curZoom = () => state.z || rangeZoom();
-  const maLabel = () => (state.ma === 'ma60' ? 'MA60' : 'MA20');
+  const maLabel = k => (state.ma[k] === 'ma60' ? 'MA60' : 'MA20');
   // 均线一律金色虚线：与余额/比率的实线区分开，又不抢指数（雾蓝）的位置
   // 均线用虚线；配色按主线的冷暖反着来——图 2 主线是深蓝，均线用金；
   // 比率图主线本身就是金，均线换成更深的暗金，读起来是"同一条线的平滑版"
-  const maSeries = (arr, color) => ({
-    name: maLabel(), type: 'line', yAxisIndex: 0, data: arr || [],
+  const maSeries = (arr, color, k) => ({
+    name: maLabel(k), type: 'line', yAxisIndex: 0, data: arr || [],
     symbol: 'none', z: 5,
     lineStyle: { width: 1.5, color: color || GOLD, type: 'dashed' }
   });
@@ -394,18 +395,18 @@
   /* ============ 图 2：融资余额 + 均线 + 指数 ============ */
   const balChart = mk($('#chartBal'), {});
   function renderBal() {
-    const ma = R[state.ma] || [];
+    const ma = R[state.ma.bal] || [];
     balChart.setOption({
       animation: false,
       grid: { left: 62, right: 62, top: 30, bottom: 52 },
       legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 16, textStyle: text,
-        data: ['融资余额', maLabel(), '指数'] },
+        data: ['融资余额', maLabel('bal'), '指数'] },
       tooltip: {
         ...tipBase, formatter: p => {
           const k = dates.indexOf(p[0].axisValue);
           return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
             + tipRow('融资余额', R.bal[k] == null ? '—' : num(R.bal[k], 2, false) + ' 亿')
-            + tipRow(maLabel(), ma[k] == null ? '—' : num(ma[k], 2, false) + ' 亿')
+            + tipRow(maLabel('bal'), ma[k] == null ? '—' : num(ma[k], 2, false) + ' 亿')
             + tipRow('指数', idxSeries()[k] == null ? '—' : idxSeries()[k].toFixed(2));
         }
       },
@@ -417,7 +418,7 @@
           lineStyle: { width: 2.0, color: BLUE },
           areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: 'rgba(0,0,102,.10)' }, { offset: 1, color: 'rgba(0,0,102,0)' }]) } },
-        maSeries(ma),
+        maSeries(ma, null, 'bal'),
         { name: '指数', type: 'line', yAxisIndex: 1, data: idxSeries(), symbol: 'none', z: 2,
           lineStyle: { width: 1.7, color: IDX, shadowColor: '#fff', shadowBlur: 3 } }
       ]
@@ -425,8 +426,8 @@
   }
 
   /* ============ 图 3/4：比率 + 指数（共用骨架） ============ */
-  function ratioChart(el, dataArr, name, unit, maKey) {
-    const pickMa = () => ((R2.ma || {})[maKey] || {})[state.ma] || [];
+  function ratioChart(el, dataArr, name, unit, maKey, skey) {
+    const pickMa = () => ((R2.ma || {})[maKey] || {})[state.ma[skey]] || [];
     const c = mk(el, {});
     function draw() {
       const v = dataArr || [];
@@ -435,14 +436,14 @@
         animation: false,
         grid: { left: 54, right: 62, top: 30, bottom: 52 },
         legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 16, textStyle: text,
-          data: [name, maLabel(), '指数'] },
+          data: [name, maLabel(skey), '指数'] },
         tooltip: {
           ...tipBase, formatter: p => {
             const k = dates.indexOf(p[0].axisValue);
             const m = pickMa()[k];
             return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
               + tipRow(name, dataArr[k] == null ? '—' : dataArr[k].toFixed(2) + unit)
-              + tipRow(maLabel(), m == null ? '—' : m.toFixed(2) + unit)
+              + tipRow(maLabel(skey), m == null ? '—' : m.toFixed(2) + unit)
               + tipRow('指数', idxSeries()[k] == null ? '—' : idxSeries()[k].toFixed(2));
           }
         },
@@ -455,7 +456,7 @@
             areaStyle: { color: 'rgba(168,137,10,.10)' },
             endLabel: { show: true, distance: 4, fontSize: 10, color: GOLD, fontFamily: 'monospace',
               formatter: p => p.value == null ? '' : p.value.toFixed(2) } },
-          maSeries(pickMa(), MA_DARK),
+          maSeries(pickMa(), MA_DARK, skey),
           { name: '指数', type: 'line', yAxisIndex: 1, data: px, symbol: 'none', z: 2,
             lineStyle: { width: 1.7, color: IDX } }
         ]
@@ -466,9 +467,11 @@
   }
   /* ============ 图 4：两融余额 / 全A流通市值（带杠杆档位底色） ============ */
   function bandRatioChart(el, maKey) {
-    const dataArr = (maKey === 'total_over_mv' ? R2.total_over_mv : R2.bal_over_mv) || [];
+    // 只有 total_over_mv（全 A 口径）一种画法；此前留了个 bal_over_mv（沪市融资）分支，
+    // 但图例写死「两融/流通市值」，传进去就会标错，直接收掉
+    const dataArr = R2.total_over_mv || [];
     const BANDS = (R2.bands || []);
-    const pickMa = () => ((R2.ma || {})[maKey] || {})[state.ma] || [];
+    const pickMa = () => ((R2.ma || {})[maKey] || {})[state.ma.mv] || [];
     const c = mk(el, {});
     const NAME = '两融/流通市值';
 
@@ -483,7 +486,7 @@
         animation: false,
         grid: { left: 54, right: 62, top: 30, bottom: 52 },
         legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 16, textStyle: text,
-          data: [NAME, maLabel(), '指数'] },
+          data: [NAME, maLabel('mv'), '指数'] },
         tooltip: {
           ...tipBase, formatter: p => {
             const k = dates.indexOf(p[0].axisValue);
@@ -491,7 +494,7 @@
             const b = v == null ? null : BANDS.find(x => v >= x.lo && v < x.hi);
             return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
               + tipRow(NAME, v == null ? '—' : v.toFixed(2) + '%')
-              + tipRow(maLabel(), m == null ? '—' : m.toFixed(2) + '%')
+              + tipRow(maLabel('mv'), m == null ? '—' : m.toFixed(2) + '%')
               + tipRow('档位', b ? b.name : '—', b ? BAND_SOLID[BANDS.indexOf(b)] : null)
               + tipRow('指数', (I.sh || [])[k] == null ? '—' : I.sh[k].toFixed(2));
           }
@@ -505,7 +508,7 @@
             markArea: { silent: true, data: areas },
             endLabel: { show: true, distance: 4, fontSize: 10, color: GOLD, fontFamily: 'monospace',
               formatter: p => p.value == null ? '' : p.value.toFixed(2) } },
-          maSeries(pickMa(), MA_DARK),
+          maSeries(pickMa(), MA_DARK, 'mv'),
           { name: '指数', type: 'line', yAxisIndex: 1, data: idxSeries(), symbol: 'none', z: 2,
             lineStyle: { width: 1.7, color: IDX } }
         ]
@@ -545,7 +548,7 @@
   })();
 
   const rMv = bandRatioChart($('#chartRatioMv'), 'total_over_mv');
-  const rBuy = ratioChart($('#chartRatioBuy'), R2.buy_over_turnover, '融资买入/成交额', '%', 'buy_over_turnover');
+  const rBuy = ratioChart($('#chartRatioBuy'), R2.buy_over_turnover, '融资买入/成交额', '%', 'buy_over_turnover', 'buy');
   const redrawRatioMv = rMv.draw, redrawRatioBuy = rBuy.draw;
 
   /* ============ 融券：空头存量与净卖出 ============ */
@@ -657,22 +660,37 @@
   if (echarts.connect) echarts.connect(timeCharts);
   timeCharts.forEach(c => c.on && c.on('datazoom', () => {
     const dz = (c.getOption().dataZoom || [])[0] || {};
-    if (dz.start != null && dz.end != null) state.z = { start: dz.start, end: dz.end };
+    if (dz.start == null || dz.end == null) return;
+    // 程序化重绘会落在预设位置上，且 echarts.connect 会把缩放同步到其它图、
+    // 触发同样的 datazoom 事件——不排除掉就会把刚点亮的那颗按钮又熄灭
+    if (Math.abs(dz.start - rangeZoom().start) < 0.5) return;
+    state.z = { start: dz.start, end: dz.end };
+    $$('#mmResetSeg button').forEach(x => x.classList.remove('on'));
   }));
 
   $$('#mmIdxSeg button').forEach(b => b.addEventListener('click', () => {
     $$('#mmIdxSeg button').forEach(x => x.classList.remove('on'));
     b.classList.add('on'); state.idx = b.dataset.i; renderAll();
   }));
-  // 「重置区间」：清掉拖过的窗口，回到默认 3 年
+  // 「重置区间」：清掉拖过的窗口，回到预设。原来只改了 state，没给按钮加 on，点了不变色
   $$('#mmResetSeg button').forEach(b => b.addEventListener('click', () => {
-    state.z = null; state.range = b.dataset.r || '3y';
+    $$('#mmResetSeg button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    state.z = null; state.range = b.dataset.r || '1y';
     renderAll();
   }));
-  $$('#mmMaSeg button').forEach(b => b.addEventListener('click', () => {
-    $$('#mmMaSeg button').forEach(x => x.classList.remove('on'));
-    b.classList.add('on'); state.ma = b.dataset.m; renderAll();
+
+  // 均线按钮按图各管各的：只重绘对应的那张图
+  const bindMa = (sel, key, redraw) => $$(sel + ' button').forEach(b => b.addEventListener('click', () => {
+    $$(sel + ' button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    if (state.ma[key] === b.dataset.m) return;
+    state.ma[key] = b.dataset.m;
+    redraw();
   }));
+  bindMa('#maSegBal', 'bal', renderBal);
+  bindMa('#maSegMv', 'mv', redrawRatioMv);
+  bindMa('#maSegBuy', 'buy', redrawRatioBuy);
 
   renderAll();
   renderInd();

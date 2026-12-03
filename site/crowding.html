@@ -93,10 +93,6 @@
             <button data-i="sh" class="on">上证综指</button>
             <button data-i="hs300">沪深300</button>
           </div>
-          <div class="seg" id="mmMaSeg">
-            <button data-m="ma20" class="on">MA20</button>
-            <button data-m="ma60">MA60</button>
-          </div>
           <div class="seg" id="mmResetSeg">
             <button data-r="1y" class="on">近1年</button>
             <button data-r="3y">近3年</button>
@@ -125,7 +121,13 @@
       <div class="panel-head">
         <div>
           <h2>A股融资余额与均线 <span>亿元</span><em class="h2sub">杠杆存量</em></h2>
-          <p class="desc">实线＝融资余额（存量），虚线＝均线（右上角可切 MA20 / MA60，默认 MA20）。线＝指数（右轴）。<b>余额是存量</b>，均线用于剔除短期波动看趋势。<span id="mmBalStreak"></span></p>
+          <p class="desc">实线＝融资余额（存量），虚线＝均线。线＝指数（右轴）。<b>余额是存量</b>，均线用于剔除短期波动看趋势。<span id="mmBalStreak"></span></p>
+        </div>
+        <div class="controls">
+          <div class="seg" id="maSegBal">
+            <button data-m="ma20" class="on">MA20</button>
+            <button data-m="ma60">MA60</button>
+          </div>
         </div>
       </div>
       <div class="msegs" id="mmBalSegs" aria-label="融资余额与变化"></div>
@@ -138,7 +140,13 @@
       <div class="panel-head">
         <div>
           <h2>两融余额 / A股流通市值 <span>%</span><em class="h2sub">杠杆水平</em></h2>
-          <p class="desc"><b>分子是两融余额</b>（融资＋融券），不是只有融资；分母是<b>全 A 流通市值</b>（沪深主板＋科创板＋创业板）。虚线＝均线（MA20 / MA60），线＝指数（右轴）。</p>
+          <p class="desc"><b>分子是两融余额</b>（融资＋融券），不是只有融资；分母是<b>全 A 流通市值</b>（沪深主板＋科创板＋创业板）。虚线＝均线，线＝指数（右轴）。</p>
+        </div>
+        <div class="controls">
+          <div class="seg" id="maSegMv">
+            <button data-m="ma20" class="on">MA20</button>
+            <button data-m="ma60">MA60</button>
+          </div>
         </div>
       </div>
       <div id="chartRatioMv" class="chart mid" role="img" aria-label="两融余额占A股流通市值比重，叠加均线与指数"></div>
@@ -152,6 +160,12 @@
         <div>
           <h2>融资买入额 / A股成交额 <span>%</span><em class="h2sub">杠杆水平 / 情绪</em></h2>
           <p class="desc">融资买入占全市场成交额的比重，衡量<b>杠杆资金在交易中的参与度</b>。虚线＝均线，线＝指数（右轴）。<span id="mmBuyEtf"></span></p>
+        </div>
+        <div class="controls">
+          <div class="seg" id="maSegBuy">
+            <button data-m="ma20" class="on">MA20</button>
+            <button data-m="ma60">MA60</button>
+          </div>
         </div>
       </div>
       <div id="chartRatioBuy" class="chart mid" role="img" aria-label="融资买入额占成交额比重，叠加指数"></div>

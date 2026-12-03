@@ -137,50 +137,6 @@
     重要的是<b>被哪一天拉起来的</b>（如 11-25 单日 +458 亿占了七成，那就不是持续流入）。
   </div>
 
-  <div class="scope" aria-label="统计范围">
-    <div><b>统计范围</b><span>股票（指数）ETF</span><em>不含债券 / 商品 / 货币 / QDII</em></div>
-    <div><b>宽基口径</b><span>沪深300 · 上证50 · 中证500 · 中证1000 · 科创50 · 创业板</span><em>不含行业 / 主题 / 红利 / 跨境</em></div>
-    <div><b>核心池</b><span>20 只</span><em>8 条宽基下的主力产品，覆盖 100%；重点池口径，非全市场；核心池以汇金系宽基为主</em></div>
-  </div>
-
-  <section class="panel rt-panel" id="rtPanel" hidden>
-    <div class="panel-head">
-      <div>
-        <h2>盘中申购压力 <span class="rt-badge" id="rtBadge">连接中</span></h2>
-        <p class="desc">
-          份额只有盘后的申赎清单才公布，<b>盘中不存在真实的净申购数字</b>。这里给的是能在盘中估的代理：
-          核心池 ETF 相对沪深300 的 <b>超额放量</b>——今天这一刻的成交额，比过去 20 日同一时刻多多少，
-          再减掉大盘自己的放量。每一格都能在盘后拿真实份额回头验证。
-        </p>
-      </div>
-      <div class="rt-meta"><span id="rtTime">—</span></div>
-    </div>
-    <div class="rt-verdict" id="rtVerdict"></div>
-    <div class="rt-strip" id="rtStrip"></div>
-    <div id="chartRtPremium" class="chart short" role="img" aria-label="盘中超额放量与加权溢价曲线"></div>
-    <p class="chart-note"><i style="background:rgba(0,0,102,.18)"></i>
-      <b>放量倍数</b>＝今日某时刻累计成交额 ÷ 过去 20 日同一时刻累计成交额均值（成交额是 U 型分布，
-      必须跟同一时刻比，否则永远显示「缩量」）。<b>超额放量</b>＝核心池放量 − 沪深300 放量，
-      剔掉大盘整体的冷热，剩下的才是 ETF 特有的需求。柱＝超额放量（右轴），线＝加权溢价（左轴）。
-      下方明细按品种折叠，放量超过 1.2× 的品种会自动展开。
-    </p>
-    <div class="table-wrap">
-      <table id="rtTable">
-        <thead><tr>
-          <th>代码</th><th>名称</th>
-          <th>今日成交额<br><span class="th-sub">亿元</span></th>
-          <th>相对自身基准<br><span class="th-sub">同时刻倍数</span></th>
-          <th>溢价<br><span class="th-sub">bp</span></th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <div class="tbl-foot">
-      <span>溢价 = 现价 / IOPV − 1，按昨日规模加权；IOPV 是盘中估算净值，与官方净值略有差异。</span>
-      <span>数据源：腾讯行情 qt.gtimg.cn · 基准：fetch_intraday.py 每日更新的 20 日同时刻均值</span>
-    </div>
-  </section>
-
   <div class="rows">
     <section class="panel">
       <div class="panel-head">
