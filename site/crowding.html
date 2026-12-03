@@ -125,15 +125,20 @@
   </div>
 
   <section class="panel caliber">
-    <div class="panel-head">
-      <div>
-        <h2>口径标注 <span>全市场两融的计算约定</span></h2>
-        <p class="desc">两融同名指标在不同来源差异很大，看结论前请先对一遍口径。</p>
-      </div>
-      <div class="asof-chip">数据日 <b id="mmAsOf">—</b><em>样本 <b id="mmFrom">—</b> 起 · <b id="mmDays">—</b> 天</em></div>
-    </div>
-    <ul class="calib-list" id="mmCaliber"></ul>
-    <div class="calib-miss" id="mmUnavailable" hidden></div>
+    <details class="calib-fold">
+      <summary>
+        <div class="cf-text">
+          <h2>口径标注 <span>全市场两融的计算约定</span></h2>
+          <p class="desc" id="mmCalibGist">—</p>
+        </div>
+        <div class="cf-right">
+          <div class="asof-chip">数据日 <b id="mmAsOf">—</b><em><b id="mmFrom">—</b> 起 · <b id="mmDays">—</b> 天</em></div>
+          <span class="cf-toggle"><em class="cf-open">展开全部</em><em class="cf-close">收起</em><i>&#9662;</i></span>
+        </div>
+      </summary>
+      <ul class="calib-list" id="mmCaliber"></ul>
+      <div class="calib-miss" id="mmUnavailable" hidden></div>
+    </details>
   </section>
 
 

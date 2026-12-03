@@ -55,11 +55,20 @@
   set('mmAsOf', M.asof || '—');
   set('mmCalibDate', M.asof || '—');
 
-  /* ---------------- 口径标注 ---------------- */
+  /* ---------------- 口径标注（默认折叠，摘要只留最会误导人的几条） ---------------- */
   (function caliber() {
     const ul = $('#mmCaliber');
     if (ul && (M.caliber || []).length) {
       ul.innerHTML = M.caliber.map(c => `<li>${c}</li>`).join('');
+    }
+    const gist = $('#mmCalibGist');
+    if (gist) {
+      const q = M.net_quality || {}, e = M.etf_share || {};
+      const bits = [];
+      if (q.patched) bits.push(`净买入有 <b>${q.patched} 天</b>因 rzche 异常改用余额差分兜底`);
+      if (e.share_pct) bits.push(`融资买入里 <b>${e.share_pct}%</b> 是 ETF/LOF，而成交额分母只含股票`);
+      bits.push('融券口径在 <b>2024-07</b> 转融券暂停处断档，水平值不可跨期比');
+      gist.innerHTML = `共 ${(M.caliber || []).length} 条。三个最容易踩的：` + bits.join('；') + '。';
     }
     const box = $('#mmUnavailable');
     if (box && (M.unavailable || []).length) {

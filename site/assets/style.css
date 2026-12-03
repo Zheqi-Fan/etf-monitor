@@ -824,6 +824,26 @@ tr.etf-row.dim td{opacity:.92}
    全市场两融页
    ============================================================ */
 .caliber{border-left:3px solid var(--navy)}
+/* 口径卡默认折叠：只留一行最关键的提醒，细节点开才看 */
+.calib-fold>summary{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:18px;
+  cursor:pointer;list-style:none;outline:none;
+}
+.calib-fold>summary::-webkit-details-marker{display:none}
+.calib-fold>summary:hover .cf-toggle{color:var(--blue)}
+.cf-text{min-width:0}
+.cf-text .desc{margin-top:3px}
+.cf-right{display:flex;flex-direction:column;align-items:flex-end;gap:7px;flex:none}
+.cf-toggle{
+  display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--faint);
+  white-space:nowrap;transition:color .14s;
+}
+.cf-toggle i{font-style:normal;font-size:9px;transition:transform .16s;display:inline-block}
+.cf-toggle .cf-close{display:none}
+.calib-fold[open] .cf-toggle .cf-open{display:none}
+.calib-fold[open] .cf-toggle .cf-close{display:inline}
+.calib-fold[open] .cf-toggle i{transform:rotate(180deg)}
+.calib-fold[open]>summary{margin-bottom:2px}
 .calib-list{margin:10px 0 0;padding-left:20px;font-size:12px;line-height:1.85;color:var(--muted)}
 .calib-list li{margin-bottom:5px}
 .calib-list li::marker{color:var(--blue-2)}
