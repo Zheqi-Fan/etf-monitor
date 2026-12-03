@@ -155,6 +155,16 @@
     if (!C) { $$('.crowd-missing').forEach(e => { e.hidden = false; }); return; }
     head.textContent = C.asof || '—';
 
+    // 本页三块数据的发布节奏不同，逐块标注各自的实际数据日
+    const mktAsOf = (C.mkt_dates && C.mkt_dates.length) ? C.mkt_dates[C.mkt_dates.length - 1] : null;
+    const derivAsOf = (D.meta && D.meta.end) || null;
+    const set = (id, v) => { const e = $(id); if (e) e.textContent = v || '—'; };
+    set('#crowdDate', C.asof);
+    set('#marginAsOf', C.asof);
+    set('#oiAsOf', derivAsOf);
+    set('#heroMktAsOf', mktAsOf);
+    set('#heroDerivAsOf', derivAsOf);
+
     const i = C.dates.length - 1;
     const rz = C.rz[i], rq = C.rq[i], pct = C.rz_pct[i];
     const oiTotal = (D.basis.IF ? 0 : 0) +
