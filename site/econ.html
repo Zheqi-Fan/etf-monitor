@@ -53,12 +53,17 @@
   <section class="kpis" id="econKpis"></section>
 
   <section class="panel table-panel">
-    <div class="panel-head">
-      <div>
-        <h2>发布日历 <span id="econRange">—</span></h2>
-        <p class="desc">时间为北京时间。★ 表示高影响事件。<b>官方日程</b>指 BLS / Census / BEA 公布的确认日期；「BLS 规则推算」指官方日程尚未覆盖的月份，按「每月第一个周五」惯例推算，非确认日期。</p>
-      </div>
-    </div>
+    <details class="calib-fold" id="econFold">
+      <summary>
+        <div class="cf-text">
+          <h2>US发布日历 <span id="econRange">—</span></h2>
+          <p class="desc">时间为北京时间。★ 表示高影响事件。<b>官方日程</b>指 BLS / Census / BEA 公布的确认日期；「BLS 规则推算」指官方日程尚未覆盖的月份，按「每月第一个周五」惯例推算，非确认日期。</p>
+        </div>
+        <div class="cf-right">
+          <div class="asof-chip"><b id="econCount">—</b><em id="econSpan">—</em></div>
+          <span class="cf-toggle"><em class="cf-open">展开表格</em><em class="cf-close">收起</em><i>&#9662;</i></span>
+        </div>
+      </summary>
     <div class="table-wrap">
       <table id="econTable">
         <thead><tr>
@@ -72,20 +77,26 @@
       <span>这八类数据决定美元利率路径的市场预期，是 A 股外资流向与风险偏好的主要外部扰动源。</span>
       <span>数据源：BLS / Census 官方年度日程 · BEA 官方 · ForexFactory 周历（预期与前值）</span>
     </div>
+    </details>
   </section>
 
   <section class="panel table-panel">
-    <div class="panel-head">
-      <div>
-        <h2>中国发布日历 <span id="cnRange">—</span></h2>
-        <p class="desc">
-          日期取自<b>国家统计局「主要统计信息发布日程表」</b>——官方年初一次性公布全年固定日期，
-          是唯一能查到确切日期的来源（东方财富、新浪的日历页都由 JS 渲染，抓不到）。
-          时间为北京时间，即发布时间本身，无需换算。<b>「对应数据」</b>是这次发布的统计期：
-          PMI 月末发当月值，其余为上一个月数据。
-        </p>
-      </div>
-    </div>
+    <details class="calib-fold" id="cnFold">
+      <summary>
+        <div class="cf-text">
+          <h2>中国发布日历 <span id="cnRange">—</span></h2>
+          <p class="desc">
+            日期取自<b>国家统计局「主要统计信息发布日程表」</b>——官方年初一次性公布全年固定日期，
+            是唯一能查到确切日期的来源（东方财富、新浪的日历页都由 JS 渲染，抓不到）。
+            时间为北京时间，即发布时间本身，无需换算。<b>「对应数据」</b>是这次发布的统计期：
+            PMI 月末发当月值，其余为上一个月数据。
+          </p>
+        </div>
+        <div class="cf-right">
+            <div class="asof-chip"><b id="cnCount">—</b><em id="cnSpan">—</em></div>
+            <span class="cf-toggle"><em class="cf-open">展开表格</em><em class="cf-close">收起</em><i>&#9662;</i></span>
+          </div>
+      </summary>
     <div class="table-wrap">
       <table id="cnTable">
         <thead><tr>
@@ -99,6 +110,7 @@
       <span id="cnFoot">官方日程之外不猜日期；「上次公布」来自 Tushare，仅 CPI / PPI / PMI 有。</span>
       <span>社融与金融数据（人民银行）、进出口（海关总署）没有官方固定日程，惯例是每月 10–15 日、7–14 日，本表不收录以免给出假日期。</span>
     </div>
+    </details>
   </section>
 
   <div class="econ-empty" hidden>

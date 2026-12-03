@@ -54,8 +54,12 @@
   const shown = events.filter(e => e.date_bj >= today);
   const rng = $('#econRange');
   if (rng && shown.length) {
-    rng.textContent = shown[0].date_bj.slice(0, 7) + ' – ' + shown[shown.length - 1].date_bj.slice(0, 7);
+    const a = shown[0].date_bj.slice(0, 7), b = shown[shown.length - 1].date_bj.slice(0, 7);
+    rng.textContent = a === b ? a : a + ' – ' + b;   // 只有一个月时不写成 2026-12 – 2026-12
   }
+  const cnt = $('#econCount'), spn = $('#econSpan');
+  if (cnt) cnt.textContent = shown.length + ' 项';
+  if (spn) spn.textContent = shown.length ? '未来 ' + shown[0].date_bj + ' 起' : '暂无';
   const tb = $('#econTable tbody');
   // 预期/前值只有 ForexFactory 当周成功抓到才有；长期抓不到就把这两列收起，不留一排「—」
   const fcFilled = shown.filter(e => e.forecast).length;
@@ -95,8 +99,12 @@
     const list = (C.events || []).filter(e => e.date >= today);
     const rng = $('#cnRange');
     if (rng && list.length) {
-      rng.textContent = list[0].date.slice(0, 7) + ' – ' + list[list.length - 1].date.slice(0, 7);
+      const a = list[0].date.slice(0, 7), b = list[list.length - 1].date.slice(0, 7);
+      rng.textContent = a === b ? a : a + ' – ' + b;
     }
+    const cnt = $('#cnCount'), spn = $('#cnSpan');
+    if (cnt) cnt.textContent = list.length + ' 项';
+    if (spn) spn.textContent = C.year ? C.year + ' 年日程' : '';
     const foot = $('#cnFoot');
     if (foot && C.year) {
       const all = (C.events || []).length;
