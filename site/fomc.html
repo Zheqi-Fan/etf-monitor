@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FOMC 事件日历 · 国家队 ETF 申购监测</title>
-<meta name="description" content="FOMC 会议日程、当前目标利率，以及历次决议后 A 股与港股（恒生指数/恒生科技）的反应，含中美利率对照。数据来自美联储官网。">
+<title>事件日历 · 国家队 ETF 申购监测</title>
+<meta name="description" content="美联储 FOMC 会议日程与中国重要政策会议日历（两会、政治局会议、中央经济工作会议等），排在同一条时间线上。">
 <meta name="theme-color" content="#000066">
 <meta property="og:type" content="article">
-<meta property="og:title" content="FOMC 事件日历 · ETF 资金流监测">
-<meta property="og:description" content="FOMC 会议日程、当前目标利率，以及历次决议后 A 股与港股的反应，含中美利率对照。">
+<meta property="og:title" content="事件日历 · ETF 资金流监测">
+<meta property="og:description" content="FOMC 会议日程与中国重要政策会议日历，排在同一条时间线上。">
 <meta property="og:url" content="https://zheqi-fan.github.io/etf-monitor/fomc.html">
 <meta property="og:site_name" content="State Flow">
 <meta property="og:locale" content="zh_CN">
@@ -36,11 +36,12 @@
     </div>
     <div class="hero-main solo">
       <div class="hero-copy">
-        <p class="eyebrow">FOMC &middot; Policy Path &middot; Event Risk</p>
-        <h1>FOMC 事件日历</h1>
+        <p class="eyebrow">Event Calendar &middot; Fed &amp; China</p>
+        <h1>事件日历</h1>
         <p class="lede">
-          会议日程、目标利率路径，以及历次决议后 A 股与核心池 ETF 的实际反应。<br>
-          数据来自美联储官网，更新于 <b id="fomcAsOf">—</b>。
+          外部看美联储，内部看中国的会议节奏。两类事件的性质不同：<b>FOMC</b> 是外生的贴现率冲击，
+          <b>中国的政策会议</b>是内生的定调——前者交易预期差，后者读表述变化。<br>
+          数据来自美联储官网与公开日历，更新于 <b id="fomcAsOf">—</b>。
         </p>
       </div>
     </div>
@@ -54,7 +55,7 @@
   <section class="panel">
     <div class="panel-head">
       <div>
-        <h2>会议日历 <span id="fomcRange">—</span></h2>
+        <h2>FOMC 会议日历 <span id="fomcRange">—</span></h2>
         <p class="desc">★ 为含经济预测摘要（SEP）的会议，通常波动更大。决议公告为美东时间 14:00，折北京时间<b>夏令时 02:00 / 冬令时 03:00</b>，落在会议决议日的<b>次日凌晨</b>——早于港股与 A 股开盘。</p>
       </div>
     </div>
@@ -68,76 +69,49 @@
     </div>
   </section>
 
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>接下来 90 天 <span id="upRange">—</span><em class="h2sub">外部 + 内部</em></h2>
+        <p class="desc">把美联储会议与中国政策会议排在同一条时间线上。同名指标的读法不同：<b>FOMC</b> 是外生贴现率冲击，<b>中国会议</b>是内生政策定调——前者看预期差，后者看表述变化。</p>
+      </div>
+    </div>
+    <div class="upflow" id="upFlow"></div>
+  </section>
+
   <section class="panel table-panel">
     <div class="panel-head">
       <div>
-        <h2>历次决议后 A 股与港股的反应 <span id="fomcStudyRange">—</span></h2>
+        <h2>中国重要会议日历 <span id="cnRange">—</span></h2>
         <p class="desc">
-          取决议日<b>之后第一个交易日</b>的收盘涨跌幅。决议公告为美东 14:00，折北京时间夏令时 02:00 / 冬令时 03:00，
-          已经落在<b>次日</b>，且早于港股与 A 股开盘，所以正确的窗口就是<b>决议日的下一个交易日</b>——
-          隔夜跳空和全天走势都在里面，既不会用到公告前的价格（无前视偏差），也不会拖到第三天。
-          48 场里 45 场就是次日；跨长假的样本标记为「跨长假」，首日已掺入别的消息，相关性统计里会剔除。<br>
-          利率两列都标 bp，但含义不同：<b>美国</b>是本次决议对目标区间的调整；<b>中国</b>是决议日当天有效的
-          1 年期 LPR，括号内为<b>与上一次 FOMC 相比</b>的变动——两边口径对齐，可以横向比较谁在宽松。
+          <b>标注「固定」</b>的是日期基本写死的（两会 3/5 开幕、进博会 11/5、LPR 每月 20 日）；
+          <b>其余为「预计」</b>——中国多数会议只按月惯例，具体日期提前数日才公布，所以这里给的是惯例窗口，不是官方日程。
         </p>
       </div>
       <div class="rt-meta"><span>滚轮滑动查看</span></div>
     </div>
     <div class="table-wrap table-scroll">
-      <table id="fomcEvent">
+      <table id="cnTable">
         <thead><tr>
-          <th>决议日</th>
-          <th>美国<br>利率变动</th>
-          <th>美国<br>目标区间</th>
-          <th>中国 LPR 1Y<br><span class="th-sub">较上次会议</span></th>
-          <th>A股首日<br>沪深300</th>
-          <th>港股首日<br>恒生指数</th>
-          <th>港股首日<br>恒生科技</th>
-          <th>当日核心池<br>净申购</th>
-          <th>交易日<br><span class="th-sub">A股 / 港股</span></th>
+          <th>日期</th><th>会议</th><th>类型</th><th>权重</th><th>看什么</th><th>日历说明</th>
         </tr></thead>
         <tbody></tbody>
       </table>
     </div>
     <div class="tbl-foot">
-      <span>沪深300 与核心池净申购取自本页行情；恒生指数 / 恒生科技取腾讯财经日线（腾讯科技 2020-07-27 起有数据）。</span>
-      <span>数据源：Federal Reserve · Tushare shibor_lpr · 腾讯财经</span>
+      <span>权重为主观分级（5＝一年最重要的定调，1＝例行读数），仅用于排序与视觉强调。</span>
+      <span>数据源：公开日历与惯例时间</span>
     </div>
   </section>
 
   <section class="panel">
     <div class="panel-head">
       <div>
-        <h2>联邦基金利率与两地股市 <span id="fomcSeriesRange">—</span></h2>
-        <p class="desc">
-          周频对齐。<b>左轴</b>是指数点位，<b>右轴</b>是联邦基金目标区间中点（阶跃线：只在决议日跳变）。
-          三张图各自独立缩放，顶部按钮或底部滑块都能改区间。
-        </p>
+        <h2>不定期但更重要的会议 <span>没有固定日历，只能盯</span></h2>
+        <p class="desc">这几类会议的召开时间不定，但历史上一旦落地，对风险偏好的影响往往大于例行会议。下表给出<b>上一次</b>的时间与周期，用来判断「大概什么时候可能再来」。</p>
       </div>
     </div>
-    <div id="chartRateA" class="chart mid" role="img" aria-label="沪深300 与联邦基金目标利率走势"></div>
-    <p class="chart-note long"><i style="background:#000066"></i>
-      <b>A 股：</b>与利率在长周期上明显反向——2022-03→2023-07 加息 525bp 期间沪深300 −11.3%，
-      2024-09→2025-12 降息 175bp 期间 +45.1%。但这是<b>慢变量</b>的对应，不构成短期因果。
-    </p>
-    <div class="grid-2 equal fomc-hk">
-      <div id="chartRateHSI" class="chart mid" role="img" aria-label="恒生指数与联邦基金目标利率走势"></div>
-      <div id="chartRateHSTECH" class="chart mid" role="img" aria-label="恒生科技与联邦基金目标利率走势"></div>
-    </div>
-    <p class="chart-note long"><i style="background:#0d7a63"></i>
-      <b>港股：</b>恒科的周波动是恒指的 1.57 倍（beta 1.40），降息周期里 +62.7%，跑赢恒指的 +50.2%——
-      <b>宽松方向上弹性确实更大</b>（港币锚定美元，折现率直接跟随美联储；成分股以科技成长股为主、现金流久期长）。
-      但<b>加息方向没有对应的放大</b>：同一轮 525bp 加息里它只跌 3.4%，反而是沪深300 跌 11.3%，
-      因为 2022 年主导它的是平台监管与国内基本面。两个方向各只有一轮样本，不能外推。
-    </p>
-    <div class="corr-block">
-      <div id="chartEventBar" class="chart mid" role="img" aria-label="决议后首日涨跌分布，按美国利率动作分组的箱线图"></div>
-      <div class="corr-text" id="corrText"></div>
-    </div>
-    <div class="tbl-foot">
-      <span>相关性只是同期统计，不做预测；样本内检验，未经样本外验证。</span>
-      <span>数据源：Federal Reserve · Tushare index_daily · 腾讯财经 港股日线</span>
-    </div>
+    <div class="irr" id="cnIrregular"></div>
   </section>
 
   <div class="fomc-empty" hidden>
@@ -146,21 +120,22 @@
 
   <section class="mgrid">
     <div class="mcard">
-      <span class="num">01 / 为什么看这个</span>
-      <h3>外部贴现率的一次性跳变</h3>
-      <p>FOMC 决定美元无风险利率，通过汇率、外资风险偏好与全球贴现率三条渠道影响 A 股。对 ETF 资金流来说，它的作用是<b>制造外生冲击</b>——可以拿它当对照组，区分“机构主动买入”和“全球风险偏好变化带来的被动流入”。</p>
+      <span class="num">01 / 两类事件</span>
+      <h3>外生冲击 vs 内生定调</h3>
+      <p><b>FOMC</b> 决定美元无风险利率，通过汇率、外资风险偏好与全球贴现率三条渠道影响 A 股，作用是制造<b>外生冲击</b>——可以拿它当对照组，区分「机构主动买入」和「全球风险偏好变化带来的被动流入」。</p>
+      <p style="margin-top:8px"><b>中国会议</b>是内生变量：两会定目标、政治局会议定季度基调、中央经济工作会议定次年框架。它改变的是<b>预期中枢</b>，而不是某一天的贴现率。</p>
     </div>
     <div class="mcard">
       <span class="num">02 / 怎么读</span>
-      <h3>SEP 会议权重更高</h3>
-      <p>带经济预测摘要（点阵图）的会议一年四次，市场预期分歧最大、波动也最大。普通会议若与预期一致，A 股往往无明显反应。</p>
-      <p style="margin-top:8px">如果某次决议后核心池净申购异常放大、而沪深300 反应平淡，说明流入是<b>本地因素驱动</b>，与 FOMC 无关。</p>
+      <h3>看的是「变化」不是「内容」</h3>
+      <p>两类事件的正确读法一致：<b>比上一期多了什么、少了什么</b>。赤字率从 3% 调到 3.8%、货币政策表述从「稳健」变「适度宽松」、政治局会议通稿里「房住不炒」的出现与消失——这些措辞变化才是驱动，而不是会议本身。</p>
+      <p style="margin-top:8px">FOMC 里权重更高的是带 SEP（点阵图）的四次，市场预期分歧最大；普通会议若与预期一致，A 股往往无明显反应。</p>
     </div>
     <div class="mcard">
       <span class="num">03 / 边界</span>
-      <h3>日历是确定的，预期不是</h3>
-      <p>会议日期与利率结果是<b>事实</b>，但市场预期（加息概率、点阵图分布）本页没有——那需要联邦基金利率期货或 OIS 曲线，属于另一个数据源。</p>
-      <p style="margin-top:8px">另外单次涨跌的样本量很小，只能看方向，不能当统计结论用。港股两列同理：恒生科技弹性大约是沪深300 的 2–3 倍，同样的外部冲击在它身上会被放大。</p>
+      <h3>日历确定，日期与预期不确定</h3>
+      <p>FOMC 的日期由美联储<b>年初一次性公布</b>，可以直接排未来两年；中国的会议多数只有<b>惯例窗口</b>——本页标「预计」的就是这种情况，具体日期通常提前数日才见报。</p>
+      <p style="margin-top:8px">另外，市场预期（加息概率、点阵图分布、政策力度）本页都没有——那需要联邦基金利率期货、OIS 曲线或券商一致预期，属于另外的数据源。</p>
     </div>
   </section>
 

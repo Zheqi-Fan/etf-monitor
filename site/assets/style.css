@@ -754,6 +754,47 @@ tr.etf-row.dim td{opacity:.92}
 .rows{display:flex;flex-direction:column;gap:16px}
 .rows>*{min-width:0}
 
+/* 事件日历：90 天时间线 */
+.upflow{display:flex;flex-direction:column;gap:0;margin-top:10px}
+.up{
+  display:grid;grid-template-columns:66px 10px 1fr;align-items:center;gap:12px;
+  padding:7px 2px;border-bottom:1px solid var(--line-2);
+}
+.up:last-child{border-bottom:0}
+.up-date{
+  font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap;
+  display:flex;flex-direction:column;gap:1px;
+}
+.up-date em{font-style:normal;font-size:9.5px;color:var(--faint)}
+.up-dot{width:8px;height:8px;border-radius:50%;justify-self:center}
+.up-body{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
+.up-body b{font-size:12.5px;color:var(--ink)}
+.up-body em{font-style:normal;font-size:11px;color:var(--faint);flex:1;min-width:140px}
+.up-tag{
+  font-size:9.5px;border:1px solid;border-radius:4px;padding:0 5px;white-space:nowrap;
+}
+.up-est{font-size:9.5px;color:#8a6f08;background:var(--amber-soft);border-radius:4px;padding:0 5px}
+.up-big{background:#f8f9fd;margin:0 -6px;padding-left:8px;padding-right:8px;border-radius:6px}
+.up-big .up-date{color:var(--ink);font-weight:600}
+.up-big .up-body b{font-size:13.5px}
+@media (max-width:640px){
+  .up{grid-template-columns:56px 8px 1fr;gap:8px}
+  .up-body em{flex-basis:100%;order:5}
+}
+
+/* 中国会议表的类型标签 */
+.cn-type{font-size:9.5px;border:1px solid;border-radius:4px;padding:0 5px;white-space:nowrap}
+.cn-away{display:block;font-style:normal;font-size:9.5px;color:var(--faint);margin-top:2px}
+
+/* 不定期会议卡 */
+.irr{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:10px}
+.irr-row{border:1px solid var(--line);border-left:3px solid var(--navy);border-radius:9px;padding:11px 13px;background:#fcfcfe}
+.irr-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.irr-head b{font-size:12.5px;color:var(--ink)}
+.irr-cycle{font-size:10px;color:var(--faint);white-space:nowrap}
+.irr-row p{margin:6px 0 0;font-size:11.5px;line-height:1.75;color:var(--muted)}
+.irr-last{display:block;margin-top:6px;font-family:var(--mono);font-size:10px;color:var(--faint)}
+
 /* 场景详解页：色带图例 + 场景卡片 */
 .sc-legend{display:flex;flex-wrap:wrap;gap:8px;margin:10px 2px 2px}
 .sc-chip{

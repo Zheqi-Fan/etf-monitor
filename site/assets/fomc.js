@@ -34,6 +34,14 @@
   const asof = $('#fomcAsOf');
   if (asof) asof.textContent = F.meta.generated_at || '—';
 
+  // 中国政策事件：权重 ≥4 的（两会、政治局会议、中央经济工作会议）算「定调」，
+  // LPR 这类例行读数不进 KPI
+  const CN = (F.china && F.china.events) || [];
+  const cnNext = CN.filter(e => e.weight >= 4 && e.end >= today)[0] || null;
+  if (cnNext) {
+    cnNext.away = Math.round((new Date(cnNext.start) - new Date(today)) / 86400000);
+  }
+
   const kp = $('#fomcKpis');
   if (kp) {
     const items = [
@@ -46,6 +54,9 @@
         sub: next ? '决议日 ' + next : '', color: GOLD },
       { label: '年内剩余会议', v: leftThisYear + ' 次',
         sub: yearNow + ' 年共 ' + thisYear.length + ' 次', color: '#5b7cc4' },
+      { label: '下一个中国定调', v: cnNext ? cnNext.name : '—',
+        sub: cnNext ? cnNext.start + '（' + cnNext.away + ' 天后）'
+          + (cnNext.fixed ? '' : ' · 预计') : '未来一年内无记录', color: '#8a6f08' },
     ];
     kp.innerHTML = items.map(k => `
       <div class="kpi" style="border-top:2px solid ${k.color}">
@@ -82,263 +93,87 @@
     }).join('');
   }
 
-  /* ---------------- 事件研究 ---------------- */
-  const evTb = $('#fomcEvent tbody');
-  const study = F.event_study || [];
-  const srng = $('#fomcStudyRange');
-  if (srng && study.length) {
-    srng.textContent = study[0].date.slice(0, 4) + ' – ' + study[study.length - 1].date.slice(0, 4)
-      + ' · ' + study.length + ' 场';
-  }
 
-  const bp = v => {
-    if (v === null || v === undefined) return '<span class="muted">—</span>';
-    if (Math.abs(v) < 0.001) return '不变';
-    return (v > 0 ? '+' : '−') + Math.abs(v) + ' bp';
-  };
+  /* ---------------- 接下来 90 天：外部 + 内部 合并时间线 ---------------- */
+  const TYPE_CN = { '定调': '#000066', '货币': '#a8890a', '监管': '#6a4a9c',
+    '对外': '#0d7a63', '产业': '#c86e14', '美联储': '#c7000b' };
+  const away = d => Math.round((new Date(d) - new Date(today)) / 86400000);
 
-  if (evTb) {
-    const rows = study.slice().reverse().map(r => {
-      const usCls = r.us_change_bp > 0 ? 'pos' : r.us_change_bp < 0 ? 'neg' : 'muted';
-      const cnTxt = r.cn_lpr_1y === null || r.cn_lpr_1y === undefined
-        ? '<span class="muted">—</span>'
-        : `${r.cn_lpr_1y.toFixed(2)}%`
-          + (r.cn_between_bp === null || r.cn_between_bp === undefined
-            ? ''
-            : `<span class="muted" style="font-size:11px"> · ${r.cn_between_bp === 0 ? '不变'
-              : (r.cn_between_bp > 0 ? '+' : '−') + Math.abs(r.cn_between_bp) + 'bp'}</span>`);
-      const td = (v, d) => v === null || v === undefined
-        ? '<td class="num muted">—</td>'
-        : `<td class="num ${cls(v)}">${num(v, d)}%</td>`;
-      return `<tr>
-        <td class="mono">${r.date}</td>
-        <td class="num ${usCls}">${bp(r.us_change_bp)}</td>
-        <td class="mono">${r.us_level ? r.us_level + '%' : '—'}</td>
-        <td class="num">${cnTxt}</td>
-        ${td(r.hs300_pct, 2)}
-        ${td(r.HSI, 2)}
-        ${td(r.HSTECH, 2)}
-        <td class="num ${cls(r.pool_flow)}">${r.pool_flow === null || r.pool_flow === undefined
-          ? '—' : num(r.pool_flow, 1) + ' 亿'}</td>
-        <td class="mono" style="font-size:11px">${r.trade_date_a || '—'} / ${r.trade_date_hk || '—'}${
-          (r.lag_a > 3 || r.lag_hk > 3)
-            ? '<span class="lagmark" title="决议日到首个交易日间隔 '
-              + Math.max(r.lag_a || 0, r.lag_hk || 0) + ' 个自然日（跨长假），首日涨跌已掺入其他消息">跨长假</span>'
-            : ''}</td>
-      </tr>`;
+  (function upcoming() {
+    const box = $('#upFlow');
+    if (!box) return;
+    const HORIZON = 90;
+    const items = [];
+    meetings.forEach(m => {
+      if (m.end < today) return;
+      items.push({ start: m.end, name: 'FOMC 决议', type: '美联储',
+        sub: m.sep ? '含 SEP 点阵图' : '常规会议', weight: m.sep ? 4 : 3, fixed: true });
     });
-    evTb.innerHTML = rows.length ? rows.join('')
-      : '<tr><td colspan="9" class="muted">尚无已开会议可用于统计</td></tr>';
-  }
+    CN.forEach(e => {
+      if (e.end < today) return;
+      items.push({ start: e.start, name: e.name, type: e.type,
+        sub: e.what, weight: e.weight, fixed: e.fixed });
+    });
+    // 90 天视图只留权重 ≥2 的：LPR 每月都有，放进来会淹掉真正重要的会议
+    const soon = items.filter(x => x.weight >= 2 && away(x.start) <= HORIZON)
+      .sort((a, b) => a.start < b.start ? -1 : 1);
+    const rng = $('#upRange');
+    if (rng) rng.textContent = soon.length ? soon[0].start + ' ~ ' + soon[soon.length - 1].start : '—';
+    if (!soon.length) { box.innerHTML = '<p class="desc">未来 90 天没有记录在案的会议。</p>'; return; }
+    box.innerHTML = soon.map(x => {
+      const d = away(x.start), c = TYPE_CN[x.type] || '#69707f';
+      const big = x.weight >= 4;
+      return `<div class="up${big ? ' up-big' : ''}">
+        <span class="up-date">${x.start.slice(5)}<em>${d === 0 ? 'today' : 'D-' + d}</em></span>
+        <span class="up-dot" style="background:${c}"></span>
+        <span class="up-body">
+          <b>${x.name}</b>
+          <span class="up-tag" style="color:${c};border-color:${c}">${x.type}</span>
+          ${x.fixed ? '' : '<span class="up-est">预计</span>'}
+          <em>${x.sub || ''}</em>
+        </span>
+      </div>`;
+    }).join('');
+  })();
 
-  /** newPlot 包一层：某个 trace 类型不被当前 bundle 支持时，别留一块空白 */
-  function safePlot(el, traces, layout, cfg) {
-    if (!el || !window.Plotly) return;
-    try {
-      Plotly.newPlot(el, traces, layout, cfg);
-    } catch (err) {
-      el.innerHTML = '<p style="padding:24px 8px;color:#878e9d;font-size:12px">'
-        + '图表渲染失败：' + String(err && err.message || err).slice(0, 120) + '</p>';
-    }
-  }
+  /* ---------------- 中国会议日历 ---------------- */
+  (function chinaTable() {
+    const tb = $('#cnTable tbody');
+    if (!tb) return;
+    const rows = CN.filter(e => e.end >= today).slice(0, 40);
+    const rng = $('#cnRange');
+    if (rng && rows.length) rng.textContent = rows[0].start.slice(0, 4) + ' – ' + rows[rows.length - 1].start.slice(0, 4);
+    if (!rows.length) { tb.innerHTML = '<tr><td colspan="6" class="muted">无数据</td></tr>'; return; }
+    tb.innerHTML = rows.map(e => {
+      const c = TYPE_CN[e.type] || '#69707f';
+      const d = away(e.start);
+      const w = '★'.repeat(Math.min(e.weight, 5));
+      return `<tr${e.weight >= 5 ? ' style="background:#f8f9fd"' : ''}>
+        <td class="mono" style="white-space:nowrap">${e.start}${e.start !== e.end ? ' ~ ' + e.end.slice(5) : ''}
+          <em class="cn-away">${d === 0 ? '今天' : d > 0 ? 'D-' + d : ''}</em></td>
+        <td><b>${e.name}</b></td>
+        <td><span class="cn-type" style="color:${c};border-color:${c}">${e.type}</span></td>
+        <td style="color:${GOLD};white-space:nowrap;font-size:10px">${w}</td>
+        <td style="font-size:11.5px;color:var(--muted)">${e.what}</td>
+        <td style="font-size:11px;color:var(--faint)">
+          ${e.fixed ? '<b>固定</b>' : '预计'} · ${e.note}</td>
+      </tr>`;
+    }).join('');
+  })();
 
-  /* ---------------- 利率与两地股市 ---------------- */
-  const S = F.series;
-  const C = F.corr;
-  const SR = $('#fomcSeriesRange');
-  if (SR && S && S.dates && S.dates.length) {
-    SR.textContent = '周频 · ' + S.dates[0].slice(0, 4) + ' 起 · 共 '
-      + S.dates.length + ' 周';
-  }
-
-  const PL_BTNS = [
-    { count: 1, label: '1Y', step: 'year', stepmode: 'backward' },
-    { count: 3, label: '3Y', step: 'year', stepmode: 'backward' },
-    { count: 5, label: '5Y', step: 'year', stepmode: 'backward' },
-    { step: 'all', label: '全部' }
-  ];
-  const HOVER = {
-    bgcolor: 'rgba(0,0,45,.95)', bordercolor: 'rgba(0,0,45,.95)',
-    font: { color: '#e9ecf5', size: 11, family: 'monospace' }
-  };
-
-  /** 指数（左轴）+ 联邦基金利率（右轴阶跃线）的共用骨架 */
-  function rateLayout(idxName, idxColor) {
-    return {
-      margin: { l: 54, r: 52, t: 74, b: 46 },
-      paper_bgcolor: '#fff', plot_bgcolor: '#fff',
-      font: { family: '-apple-system,PingFang SC,sans-serif', size: 11, color: '#69707f' },
-      hovermode: 'x unified',
-      hoverlabel: HOVER,
-      showlegend: true,
-      legend: {
-        orientation: 'h', x: 0, y: 1.02, xanchor: 'left', yanchor: 'bottom',
-        font: { size: 11 }, bgcolor: 'rgba(0,0,0,0)'
-      },
-      xaxis: {
-        type: 'date', showgrid: true, gridcolor: '#f5f6f9', zeroline: false,
-        tickfont: { size: 10 },
-        rangeslider: {
-          visible: true, thickness: 0.07,
-          bgcolor: '#f7f8fb', bordercolor: '#e6e8ef', borderwidth: 1
-        },
-        rangeselector: {
-          buttons: PL_BTNS, x: 1, xanchor: 'right', y: 1.14, yanchor: 'bottom',
-          bgcolor: '#fff', activecolor: '#e8eaf6',
-          bordercolor: '#dfe2ea', borderwidth: 1,
-          font: { size: 10, color: '#5a6072' }
-        }
-      },
-      yaxis: {
-        gridcolor: '#eef0f3', zeroline: false, tickfont: { size: 10 },
-        title: { text: idxName, font: { size: 10, color: idxColor }, standoff: 4 }
-      },
-      yaxis2: {
-        overlaying: 'y', side: 'right', showgrid: false, zeroline: false,
-        ticksuffix: '%', tickfont: { size: 10, color: RED },
-        title: { text: '联邦基金目标利率', font: { size: 10, color: RED }, standoff: 6 }
-      }
-    };
-  }
-
-  function rateTraces(key, name, color) {
-    const idx = S[key] || [];
-    // 只保留该指数有值的周，让每张图的横轴恰好覆盖自己的可得区间
-    // （恒指 2017 起、沪深300 2018 起、恒生科技 2020-07 起）
-    const rows = [];
-    for (let i = 0; i < S.dates.length; i++) if (idx[i] != null) rows.push(i);
-    return [
-      {
-        x: rows.map(i => S.dates[i]), y: rows.map(i => idx[i]),
-        type: 'scatter', mode: 'lines', name: name,
-        line: { color: color, width: 1.6 },
-        hovertemplate: '%{y:,.0f}<extra>' + name + '</extra>'
-      },
-      {
-        x: rows.map(i => S.dates[i]), y: rows.map(i => S.ffr[i]),
-        type: 'scatter', mode: 'lines', name: '联邦基金利率（右轴）',
-        yaxis: 'y2', line: { color: RED, width: 1.4, dash: 'dot', shape: 'hv' },
-        hovertemplate: '%{y:.3f}%<extra>目标利率中点</extra>'
-      }
-    ];
-  }
-
-  function drawRate(el, key, name, color, label) {
-    if (!el || !window.Plotly) return;
-    safePlot(el, rateTraces(key, name, color), rateLayout(label, color),
-      { responsive: true, displayModeBar: false, displaylogo: false, doubleClick: 'reset' });
-  }
-
-  drawRate($('#chartRateA'), 'hs300', '沪深300', BLUE, '沪深300');
-  drawRate($('#chartRateHSI'), 'hsi', '恒生指数', BLUE, '恒生指数');
-  drawRate($('#chartRateHSTECH'), 'hstech', '恒生科技', GREEN, '恒生科技');
-
-  /* ---------------- 相关性 ---------------- */
-  const barEl = $('#chartEventBar');
-  if (barEl && C && C.event) {
-    const g = C.event.groups || [];
-    const series = [
-      { key: 'hs300', name: '沪深300', color: BLUE },
-      { key: 'hsi', name: '恒生指数', color: '#5a6072' },
-      { key: 'hstech', name: '恒生科技', color: GREEN }
-    ];
-    const cats = g.map(x => x.label + ' (n=' + x.n + ')');
-    const rgba = (hex, a) => {
-      const n = parseInt(hex.slice(1), 16);
-      return 'rgba(' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(',') + ',' + a + ')';
-    };
-    // 用箱线图而不是均值柱：样本只有 6~30 场，均值被个别离群值带偏，
-    // 而中位数和四分位能说明「方向到底稳不稳」，这才是这批数据真正的信息量
-    safePlot(barEl, series.map(sr => {
-      const xs = [], ys = [];
-      g.forEach((gr, i) => ((gr.samples || {})[sr.key] || []).forEach(v => {
-        xs.push(cats[i]); ys.push(v);
-      }));
-      return {
-        type: 'box', name: sr.name, x: xs, y: ys,
-        boxpoints: 'all', jitter: 0.45, pointpos: 0,
-        marker: { size: 3.5, opacity: 0.55, color: sr.color },
-        line: { width: 1.2, color: sr.color },
-        fillcolor: rgba(sr.color, 0.09),
-        boxmean: true,
-        whiskerwidth: 0.45,
-        hovertemplate: '%{y:+.2f}%<extra>' + sr.name + '</extra>'
-      };
-    }), {
-      title: {
-        text: '决议后首个交易日的涨跌分布（箱＝四分位，虚线＝均值，点＝单场）',
-        font: { size: 11, color: '#69707f' }, x: 0, xanchor: 'left', y: 0.98
-      },
-      margin: { l: 46, r: 12, t: 56, b: 30 },
-      paper_bgcolor: '#fff', plot_bgcolor: '#fff',
-      font: { family: '-apple-system,PingFang SC,sans-serif', size: 11, color: '#69707f' },
-      boxmode: 'group', boxgap: 0.32, boxgroupgap: 0.16,
-      showlegend: true,
-      legend: { orientation: 'h', x: 0, y: 1.13, xanchor: 'left', yanchor: 'bottom', font: { size: 10 } },
-      hoverlabel: HOVER,
-      xaxis: {
-        type: 'category', categoryorder: 'array', categoryarray: cats,
-        tickfont: { size: 10 }, showgrid: false, zeroline: false
-      },
-      yaxis: {
-        gridcolor: '#eef0f3', zeroline: true, zerolinecolor: '#c9cdd8',
-        ticksuffix: '%', tickfont: { size: 10 }, nticks: 6
-      }
-    }, { responsive: true, displayModeBar: false, displaylogo: false });
-  }
-
-  const ct = $('#corrText');
-  if (ct && C) {
-    const lv = C.level || {};
-    const lc = C.level_common || {};
-    const sp = (C.event && C.event.spearman) || {};
-    const cyc = C.cycles || [];
-    const fmt = v => (v === null || v === undefined) ? '—' : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(2);
-    const pct = v => (v === null || v === undefined) ? '—'
-      : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + '%';
-    const cls = v => v === null || v === undefined ? '' : (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
-
-    ct.innerHTML = `
-      <h3>相关性：三个层面，结论并不一致</h3>
-      <div class="corr-metrics">
-        <div><label>水平相关<br><span>同窗口 ${lc.start ? lc.start.slice(0, 7) : ''} 起，n=${lc.n || '—'}</span></label>
-          <div class="row"><em>沪深300</em><b>${fmt(lc.hs300)}</b></div>
-          <div class="row"><em>恒生指数</em><b>${fmt(lc.hsi)}</b></div>
-          <div class="row"><em>恒生科技</em><b>${fmt(lc.hstech)}</b></div>
-        </div>
-        <div><label>事件相关<br><span>决议后首日 vs 本次变动，n=${(sp.hs300 || {}).n || '—'}~${(sp.hsi || {}).n || '—'}</span></label>
-          <div class="row"><em>沪深300</em><b>${fmt((sp.hs300 || {}).rho)}</b></div>
-          <div class="row"><em>恒生指数</em><b>${fmt((sp.hsi || {}).rho)}</b></div>
-          <div class="row"><em>恒生科技</em><b>${fmt((sp.hstech || {}).rho)}</b></div>
-        </div>
+  /* ---------------- 不定期会议 ---------------- */
+  (function irregular() {
+    const box = $('#cnIrregular');
+    if (!box) return;
+    const list = (F.china && F.china.irregular) || [];
+    box.innerHTML = list.map(x => `<div class="irr-row">
+      <div class="irr-head">
+        <b>${x.name}</b>
+        <span class="irr-cycle">${x.cycle}</span>
       </div>
-      ${cyc.length ? `<table class="corr-cycles">
-        <thead><tr><th>完整利率周期</th><th>幅度</th><th>沪深300</th><th>恒生</th><th>恒科</th></tr></thead>
-        <tbody>${cyc.map(c => `<tr>
-          <td>${c.label}<span>${c.start.slice(0, 7)} ~ ${c.end.slice(0, 7)}</span></td>
-          <td class="mono">${(c.bp > 0 ? '+' : '−') + Math.abs(c.bp)} bp</td>
-          <td class="num ${cls(c.hs300)}">${pct(c.hs300)}</td>
-          <td class="num ${cls(c.hsi)}">${pct(c.hsi)}</td>
-          <td class="num ${cls(c.hstech)}">${pct(c.hstech)}</td>
-        </tr>`).join('')}</tbody>
-      </table>` : ''}
-      <ul class="corr-notes">
-        <li><b>水平相关不能排序。</b>拉到同一窗口后最负的是<b>沪深300</b>（${fmt(lc.hs300)}），
-            跟各自最长样本下的结果（${fmt((lv.hs300 || {}).r)} / ${fmt((lv.hsi || {}).r)} / ${fmt((lv.hstech || {}).r)}）排序都不一样。
-            两条都是慢变量，换起止点就换结论，只能当背景。</li>
-        <li><b>决议当天几乎没有效应，但均值会骗人。</b>首日涨跌与本次调整方向的秩相关接近零。
-            看分布更清楚：加息组恒科<b>均值 +0.38%、中位数却是 −0.06%</b>，差别全来自少数几场大涨；
-            降息组中位数 −0.66%、胜率只有 17%，是典型的「买预期卖事实」。
-            <b>均值和个别峰值都不稳，判断要看中位数与四分位</b>——这也是这张图画箱线图而不是柱子的原因。</li>
-        <li><b>首日怎么算。</b>决议公告在北京时间 <b>02:00（夏令时）/ 03:00（冬令时）</b>，
-            早于港股 09:30 与 A 股 09:30 开盘，所以取<b>决议日之后的第一个交易日</b>——
-            隔夜跳空与全天走势都算在内，不会用到公告前的价格，也不会退到第三天。
-            48 场里 45 场就是次日；${(C.event.excluded || []).length
-              ? C.event.excluded.join('、') + ' 跨长假（间隔超过 ' + C.event.lag_max + ' 个自然日），首日已掺入其他消息，统计时剔除'
-              : '无跨长假样本'}。</li>
-        <li><b>周期长度才是能说的那层。</b>降息周期里恒科弹性最大（${pct((cyc.filter(c => c.bp < 0 && c.hstech != null).pop() || {}).hstech)}），
-            但加息周期里它跌得最少（${pct((cyc.find(c => c.bp > 0) || {}).hstech)}）——因为那一轮它由监管与国内基本面主导。
-            方向不对称，且各只有一轮样本，别外推。</li>
-      </ul>`;
-  }
+      <p>${x.what}</p>
+      <span class="irr-last">上次：${x.last}</span>
+    </div>`).join('');
+  })();
+
 })();
