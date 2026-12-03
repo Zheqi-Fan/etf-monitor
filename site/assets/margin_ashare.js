@@ -48,6 +48,16 @@
   const pctOf = (k, arr, v) => (P[k] && P[k].p != null) ? P[k].p : pctile(arr, v);
   const winOf = k => (P[k] && P[k].from) ? `${P[k].from}→${P[k].to}` : '';
 
+  /* 融券断点的幅度由 Python 侧算好（meta.rq_break），这里只负责显示，避免两处数字对不上 */
+  (function rqBreak() {
+    const b = M.rq_break, el = document.getElementById('mmRqBreak');
+    if (!el || !b) return;
+    const n = (P.rq_bal && P.rq_bal.n) || 0;
+    el.textContent = `${b.peak.toFixed(0)} 亿 → ${b.trough.toFixed(0)} 亿（${b.trough_date}，`
+      + `${b.drop_pct.toFixed(0)}%），是制度断点不是市场行为，跨断点比绝对水平没意义；`
+      + `本页分位只取断点后 ${n} 个交易日（${winOf('rq_bal')}）。`;
+  })();
+
   /* ---------------- 头部 ---------------- */
   // 本模块并入「拥挤度与头寸」页后，头部 id 可能缺席，逐个判空
   const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };

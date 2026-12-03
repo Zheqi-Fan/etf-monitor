@@ -269,8 +269,12 @@ def fetch_float_mv(days):
 ETF_PREFIX = r"^(51|52|56|58|15|16|17|18)"
 # |rzmre−rzche − Δrzye| 超过这个阈值就认为是 rzche 打印错误，改用余额差分
 NET_GLITCH = 200e8
-# 融券口径在 2024-07 转融券暂停后发生结构性断点（余额 716 亿 → 104 亿），
-# 分位数只在断点之后算，否则「现在 306 亿 = 48.6 分位」是拿两个时代比
+# 融券在 2024 年经历制度性重构，余额从 2023 年末的约 739 亿一路压到 2024-10 的 85 亿左右
+# （1 月全面暂停限售股出借、7 月暂停转融券，两段加速下跌），此后才在 100 亿附近稳住。
+# 这是制度断点不是市场行为，跨断点比绝对水平没有意义——现在 306 亿放到 2021 年是「很低」，
+# 放到断点后区间却是最高。所以分位只在断点之后取样本。
+# 起点规则：取断点后的第一个完整年度（2025-01-01），避开 2024 全年的下滑过渡期。
+# 实测起点在 2024-10 ~ 2025-07 之间任取，当前值的分位都是 100，结论不依赖这个选择。
 RQ_REGIME_FROM = "2025-01-01"
 # 两融余额 / 流通市值 的经验区间（市场通行说法，按全 A 口径标定）
 BANDS = [
@@ -492,6 +496,17 @@ def main():
         return {"p": round(sum(1 for v in vals if v < cur) / len(vals) * 100),
                 "from": pairs[0][0][:7], "to": pairs[-1][0][:7], "n": len(pairs)}
 
+    # 融券制度断点的实测幅度（写进口径与页面说明，避免硬编码过期）
+    _pre = [rq_bal[i] for i in range(len(dates)) if dates[i] <= "2023-12-31" and rq_bal[i] is not None]
+    _y24 = [(dates[i], rq_bal[i]) for i in range(len(dates))
+            if "2024-01-01" <= dates[i] <= "2024-12-31" and rq_bal[i] is not None]
+    rq_break = None
+    if _pre and _y24:
+        peak = _pre[-1]
+        tdate, trough = min(_y24, key=lambda x: x[1])
+        rq_break = {"peak": round(peak, 1), "trough": round(trough, 1), "trough_date": tdate,
+                    "drop_pct": round((trough / peak - 1) * 100, 1)}
+
     pct = {
         "bal": _pct(bal),
         "total_bal": _pct(total_bal),
@@ -541,9 +556,16 @@ def main():
                 "流通市值取自 Tushare daily_info 的板块汇总，"
                 "与逐股 daily_basic 汇总交叉验证差 0.24 万亿（正好是 daily_info 不含的北交所）",
                 "融券净卖出＝融券余量(rqyl)日变化。用股数而不是金额，是为了剔掉标的涨跌——"
-                "余额涨可能只是标的涨价，余量减少才说明空头在回补。"
-                "注意 2024-07 转融券暂停形成口径断点（余额 716 亿 → 104 亿），"
-                "绝对水平不可跨期比较，页面分位只取 2025 年以后的样本",
+                "余额涨可能只是标的涨价，余量减少才说明空头在回补。",
+                (f"融券是制度断点，不是市场行为：2023 年末余额 {rq_break['peak']:,.0f} 亿，"
+                 f"2024 年两轮调整（1 月全面暂停限售股出借、7 月暂停转融券）一路压到 "
+                 f"{rq_break['trough']:,.0f} 亿（{rq_break['trough_date']}，"
+                 f"{rq_break['drop_pct']:+.0f}%），此后才在 100 亿附近稳住。"
+                 f"所以绝对水平不可跨断点比较，融券分位只在断点后取样："
+                 if rq_break else "融券在 2024 年经历制度断点，分位只在断点后取样：")
+                + f"起点定为 {RQ_REGIME_FROM}（断点后第一个完整年度，避开 2024 全年的下滑过渡期），"
+                  f"样本 {len([v for i, v in enumerate(rq_bal) if v is not None and dates[i] >= RQ_REGIME_FROM])} 个交易日。"
+                  "实测起点在 2024-10 ~ 2025-07 之间任取，当前值的分位都是 100，结论不依赖这个选择",
                 "净买入/成交额＝当日融资净买入 ÷ A股成交额，用于跨时间相对比较"
                 "（同样 100 亿净买入，在两万亿和八千亿的成交额里意义完全不同）",
                 "分行业＝逐股 (rzmre−rzche)，仅保留能匹配 stock_basic 的标的，自动剔除 ETF/基金/转债",
@@ -553,6 +575,7 @@ def main():
             "pct": pct,
             "etf_share": etf_share,
             "net_quality": net_q,
+            "rq_break": rq_break,
             "unavailable": [
                 "当日参与两融交易的投资者数量 / 两融存量投资者数量（中证金融月度统计，网关无此接口）",
                 "有融资融券负债的投资者数量（同上）",
