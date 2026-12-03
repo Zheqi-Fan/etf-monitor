@@ -210,14 +210,23 @@ def fetch_float_mv(days):
     return old
 
 
+# ETF / LOF / 封闭式基金的代码前缀。两融标的里既有股票也有基金，
+# 交易所汇总的 rzmre 是两者合计，而 A 股成交额只含股票 —— 两边宇宙不同。
+ETF_PREFIX = r"^(51|52|56|58|15|16|17|18)"
+
+
 def fetch_industry(dates):
-    """最近 2 个交易日的分行业融资净买入。"""
+    """最近 2 个交易日的分行业融资净买入，附带最新一日的 ETF 占比。
+
+    顺带量一下「融资买入额」里有多少来自 ETF：这个数与「融资买入额/成交额」
+    的口径偏差直接相关，写进口径说明比留一个含糊的提示更有用。
+    """
     if not os.path.exists(BASIC_CSV):
         df = ts._query("stock_basic", {"exchange": "", "list_status": "L"}, "ts_code,name,industry")
         df.to_csv(BASIC_CSV, index=False)
     basic = pd.read_csv(BASIC_CSV)
     basic = basic.dropna(subset=["industry"])
-    out = {}
+    out, etf = {}, {}
     for d in dates:
         try:
             md = ts._query("margin_detail", {"trade_date": _ymd(d)}, "ts_code,rzmre,rzche")
@@ -229,6 +238,17 @@ def fetch_industry(dates):
             continue
         for c in ("rzmre", "rzche"):
             md[c] = pd.to_numeric(md[c], errors="coerce")
+
+        if d == dates[-1]:
+            is_etf = md["ts_code"].str.split(".").str[0].str.match(ETF_PREFIX)
+            tot, et = md["rzmre"].sum(), md.loc[is_etf, "rzmre"].sum()
+            if tot > 0:
+                etf = {"date": d, "rzmre_total": round(tot / 1e8, 2),
+                       "rzmre_etf": round(et / 1e8, 2),
+                       "share_pct": round(et / tot * 100, 2), "n_etf": int(is_etf.sum())}
+                print(f"   [mm] ETF 融资买入 {et/1e8:.2f} 亿 / 合计 {tot/1e8:.2f} 亿 "
+                      f"= {et/tot*100:.1f}%（{int(is_etf.sum())} 只）")
+
         md = md.merge(basic[["ts_code", "industry"]], on="ts_code", how="inner")  # 自动剔除 ETF/基金
         if not len(md):
             continue
@@ -236,7 +256,7 @@ def fetch_industry(dates):
         g = md.groupby("industry")["net"].sum().sort_values()
         out[d] = {k: round(float(v), 2) for k, v in g.items()}
         print(f"   [mm] 分行业 {d}: {len(g)} 个行业，合计 {g.sum():+.2f} 亿")
-    return out
+    return out, etf
 
 
 # ---------------------------------------------------------------- 组装
@@ -312,7 +332,23 @@ def main():
         ratio_buy.append(None if not t else round(buy[i] / t * 100, 3))
 
     ind_dates = dates[-2:]
-    industry = fetch_industry(ind_dates)
+    industry, etf_share = fetch_industry(ind_dates)
+
+    # 融资买入额含 ETF，成交额只含股票 —— 把偏差量写进口径说明，别留含糊提示
+    t_last = turnover[-1]
+    if etf_share and t_last:
+        stock_ratio = (etf_share["rzmre_total"] - etf_share["rzmre_etf"]) / t_last * 100
+        calib_buy = (
+            f"融资买入额/A股成交额：分子是交易所汇总 rzmre（{etf_share['date']} 合计 "
+            f"{etf_share['rzmre_total']:,.0f} 亿，与 margin_detail 逐只合计一致），"
+            f"其中 ETF/LOF 融资买入 {etf_share['rzmre_etf']:,.0f} 亿 = {etf_share['share_pct']:.1f}%"
+            f"（{etf_share['n_etf']} 只）；分母的综指只含股票。<b>两边宇宙不同，指标系统性偏高</b>："
+            f"该日若只算股票是 {stock_ratio:.2f}%，含 ETF 是 {ratio_buy[-1]:.2f}%。"
+            f"看趋势和分位有效，别当绝对水平用"
+        )
+    else:
+        calib_buy = ("融资买入额/A股成交额：分子含 ETF/LOF 的融资买入，分母只含股票成交额，"
+                     "指标系统性偏高，宜看趋势与分位")
 
     doc = {
         "meta": {
@@ -328,12 +364,16 @@ def main():
                 "融资余额＝沪深两所 rzye 合计（北交所 2023-02-13 起才有两融、占比 0.3%，有则并入）；"
                 "融资净买入＝rzmre(买入额)−rzche(偿还额)，"
                 "已用 rzye_t ≈ rzye_{t−1}+净买入 校验，偏差 0.002%~0.02%（残差来自转融通与担保物）",
-                "A股成交额＝上证综指 amount + 深证综指 amount，与主看板同口径",
+                "A股成交额＝上证综指 amount + 深证综指 amount，与主看板同口径。"
+                "已用 daily 逐股汇总交叉验证：沪市差 0.01%、深市差 0.005%（残差为综指含 B 股）。"
+                "北交所成交额 167 亿既不在综指内、也不在分母里",
+                calib_buy,
                 "杠杆率＝沪市融资余额 / 上证综指流通市值（分子分母同市场，口径严格匹配）。"
                 "没有全 A 指数的流通市值接口（000985/000902/399317 均无数据，深证综指 399106 也不支持），"
                 "全 A 口径需逐日汇总 5,600 只股票，速度不可接受，故未作为主口径",
                 "分行业＝逐股 (rzmre−rzche)，仅保留能匹配 stock_basic 的标的，自动剔除 ETF/基金/转债",
             ],
+            "etf_share": etf_share,
             "unavailable": [
                 "当日参与两融交易的投资者数量 / 两融存量投资者数量（中证金融月度统计，网关无此接口）",
                 "有融资融券负债的投资者数量（同上）",

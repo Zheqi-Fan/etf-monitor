@@ -87,6 +87,14 @@
       </div>`).join('');
   })();
 
+  /* 分子含 ETF、分母只含股票：把偏差量就地标出来，不藏在口径卡里 */
+  (function buyCaveat() {
+    const e = M.etf_share, el = $('#mmBuyEtf');
+    if (!el || !e) return;
+    el.textContent = `　其中 ETF/LOF 融资买入 ${e.rzmre_etf} 亿（占 ${e.share_pct}%，${e.n_etf} 只），`
+      + '分母只含股票，故水平值偏高';
+  })();
+
   /* ---------------- 图表骨架 ---------------- */
   const charts = [];
   function mk(el, opt) {
