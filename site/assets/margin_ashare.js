@@ -105,9 +105,21 @@
     charts.push(c);
     return c;
   }
-  const state = { idx: 'sh', range: '1y' };
-  const SPAN = { '1y': 244, '3y': 732 };
-  const i0 = () => Math.max(0, N - SPAN[state.range]);
+  // 默认 3 年：1 年窗口看不到比率的完整区间（全样本 1.55~2.46%），
+  // 会把「现在 2.0% 处在什么位置」这个最关键的信息裁掉
+  const state = { idx: 'sh', range: '3y', ma: 'ma5' };
+  const SPAN = { '1y': 244, '3y': 732, 'all': null };
+  const i0 = () => (SPAN[state.range] == null ? 0 : Math.max(0, N - SPAN[state.range]));
+  const maLabel = () => (state.ma === 'ma20' ? 'MA20' : 'MA5');
+  // 均线一律金色虚线：与余额/比率的实线区分开，又不抢指数（雾蓝）的位置
+  // 均线用虚线；配色按主线的冷暖反着来——图 2 主线是深蓝，均线用金；
+  // 比率图主线本身就是金，均线换成更深的暗金，读起来是"同一条线的平滑版"
+  const maSeries = (arr, a, color) => ({
+    name: maLabel(), type: 'line', yAxisIndex: 0, data: (arr || []).slice(a),
+    symbol: 'none', z: 5,
+    lineStyle: { width: 1.5, color: color || GOLD, type: 'dashed' }
+  });
+  const MA_DARK = '#6b5508';
   const idxSeries = () => (state.idx === 'hs300' ? I.hs300 : I.sh) || [];
 
   const xAxis = ds => ({
@@ -166,22 +178,23 @@
     }, true);
   }
 
-  /* ============ 图 2：融资余额 + MA20 + 指数 ============ */
+  /* ============ 图 2：融资余额 + 均线 + 指数 ============ */
   const balChart = mk($('#chartBal'), {});
   function renderBal() {
     const a = i0();
     const ds = dates.slice(a);
+    const ma = R[state.ma] || [];
     balChart.setOption({
       animation: false,
       grid: { left: 62, right: 62, top: 30, bottom: 30 },
       legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 16, textStyle: text,
-        data: ['融资余额', 'MA20', '指数'] },
+        data: ['融资余额', maLabel(), '指数'] },
       tooltip: {
         ...tipBase, formatter: p => {
           const k = dates.indexOf(p[0].axisValue);
           return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
             + tipRow('融资余额', R.bal[k] == null ? '—' : num(R.bal[k], 2, false) + ' 亿')
-            + tipRow('MA20', R.ma20[k] == null ? '—' : num(R.ma20[k], 2, false) + ' 亿')
+            + tipRow(maLabel(), ma[k] == null ? '—' : num(ma[k], 2, false) + ' 亿')
             + tipRow('指数', idxSeries()[k] == null ? '—' : idxSeries()[k].toFixed(2));
         }
       },
@@ -193,8 +206,7 @@
           lineStyle: { width: 2.0, color: BLUE },
           areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: 'rgba(0,0,102,.14)' }, { offset: 1, color: 'rgba(0,0,102,0)' }]) } },
-        { name: 'MA20', type: 'line', yAxisIndex: 0, data: (R.ma20 || []).slice(a), symbol: 'none', z: 5,
-          lineStyle: { width: 1.6, color: GOLD, type: 'dashed' } },
+        maSeries(ma, a),
         { name: '指数', type: 'line', yAxisIndex: 1, data: idxSeries().slice(a), symbol: 'none', z: 2,
           lineStyle: { width: 1.7, color: IDX, shadowColor: '#fff', shadowBlur: 3 } }
       ]
@@ -202,7 +214,8 @@
   }
 
   /* ============ 图 3/4：比率 + 指数（共用骨架） ============ */
-  function ratioChart(el, dataArr, name, unit) {
+  function ratioChart(el, dataArr, name, unit, maKey) {
+    const pickMa = () => ((R2.ma || {})[maKey] || {})[state.ma] || [];
     const c = mk(el, {});
     function draw() {
       const a = i0();
@@ -213,12 +226,14 @@
         animation: false,
         grid: { left: 54, right: 62, top: 30, bottom: 30 },
         legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 16, textStyle: text,
-          data: [name, '指数'] },
+          data: [name, maLabel(), '指数'] },
         tooltip: {
           ...tipBase, formatter: p => {
             const k = dates.indexOf(p[0].axisValue);
+            const m = pickMa()[k];
             return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
               + tipRow(name, dataArr[k] == null ? '—' : dataArr[k].toFixed(2) + unit)
+              + tipRow(maLabel(), m == null ? '—' : m.toFixed(2) + unit)
               + tipRow('指数', idxSeries()[k] == null ? '—' : idxSeries()[k].toFixed(2));
           }
         },
@@ -231,6 +246,7 @@
             areaStyle: { color: 'rgba(168,137,10,.10)' },
             endLabel: { show: true, distance: 4, fontSize: 10, color: GOLD, fontFamily: 'monospace',
               formatter: p => p.value == null ? '' : p.value.toFixed(2) } },
+          maSeries(pickMa(), a, MA_DARK),
           { name: '指数', type: 'line', yAxisIndex: 1, data: px, symbol: 'none', z: 2,
             lineStyle: { width: 1.7, color: IDX } }
         ]
@@ -239,8 +255,8 @@
     draw();
     return draw;
   }
-  const redrawRatioMv = ratioChart($('#chartRatioMv'), R2.bal_over_mv, '沪市余额/流通市值', '%');
-  const redrawRatioBuy = ratioChart($('#chartRatioBuy'), R2.buy_over_turnover, '融资买入/成交额', '%');
+  const redrawRatioMv = ratioChart($('#chartRatioMv'), R2.bal_over_mv, '沪市余额/流通市值', '%', 'bal_over_mv');
+  const redrawRatioBuy = ratioChart($('#chartRatioBuy'), R2.buy_over_turnover, '融资买入/成交额', '%', 'buy_over_turnover');
 
   /* ============ 图 5：分行业融资净买入 ============ */
   const indChart = mk($('#chartInd'), {});
@@ -304,6 +320,10 @@
   $$('#mmRangeSeg button').forEach(b => b.addEventListener('click', () => {
     $$('#mmRangeSeg button').forEach(x => x.classList.remove('on'));
     b.classList.add('on'); state.range = b.dataset.r; renderAll();
+  }));
+  $$('#mmMaSeg button').forEach(b => b.addEventListener('click', () => {
+    $$('#mmMaSeg button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on'); state.ma = b.dataset.m; renderAll();
   }));
 
   renderAll();
