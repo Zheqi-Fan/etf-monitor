@@ -279,8 +279,8 @@ def main():
     agg = mg.groupby("date", as_index=False)[["rzye", "rzmre", "rzche", "rqye", "rzrqye"]].sum() \
         .sort_values("date").reset_index(drop=True)
     agg["net"] = agg["rzmre"] - agg["rzche"]
-    agg["ma5"] = agg["rzye"].rolling(5, min_periods=5).mean()
     agg["ma20"] = agg["rzye"].rolling(20, min_periods=20).mean()
+    agg["ma60"] = agg["rzye"].rolling(60, min_periods=60).mean()
     print(f"   [mm] 两融汇总 {len(agg)} 天 {agg['date'].iloc[0]} ~ {agg['date'].iloc[-1]}")
 
     idx = fetch_index()
@@ -332,14 +332,14 @@ def main():
         t = turnover[i]
         ratio_buy.append(None if not t else round(buy[i] / t * 100, 3))
 
-    # 比率自身抖动大（单日可跳 0.15pp），页面要叠 MA5 / MA20 才看得出趋势。
+    # 比率自身抖动大（单日可跳 0.15pp），页面要叠 MA20 / MA60 才看得出趋势。
     # 在 Python 侧算一次，避免前端两个图表各算一遍。
     def _ma(seq, n):
         s_ = pd.Series([float("nan") if v is None else v for v in seq])
         return [None if pd.isna(v) else round(float(v), 3)
                 for v in s_.rolling(n, min_periods=n).mean()]
 
-    ratio_ma = {k: {"ma5": _ma(v, 5), "ma20": _ma(v, 20)}
+    ratio_ma = {k: {"ma20": _ma(v, 20), "ma60": _ma(v, 60)}
                 for k, v in (("bal_over_mv", ratio_mv), ("buy_over_turnover", ratio_buy))}
 
     ind_dates = dates[-2:]
@@ -393,8 +393,8 @@ def main():
         "dates": dates,
         "index": {"sh": sh, "hs300": hs, "turnover": turnover},
         "rz": {"bal": bal, "net": net,
-               "ma5": [None if pd.isna(v) else round(v / 1e8, 2) for v in agg["ma5"]],
-               "ma20": [None if pd.isna(v) else round(v / 1e8, 2) for v in agg["ma20"]]},
+               "ma20": [None if pd.isna(v) else round(v / 1e8, 2) for v in agg["ma20"]],
+               "ma60": [None if pd.isna(v) else round(v / 1e8, 2) for v in agg["ma60"]]},
         "ratio": {"bal_over_mv": ratio_mv, "bal_over_mv_all": ratio_mv_all,
                   "buy_over_turnover": ratio_buy, "ma": ratio_ma},
         "industry": {"dates": ind_dates, "data": industry},
@@ -408,7 +408,7 @@ def main():
         f.write(";\n")
 
     print(f"   最新 {dates[-1]}: 融资余额 {bal[-1]:,.2f} 亿  净买入 {net[-1]:+,.2f} 亿  "
-          f"MA5 {doc['rz']['ma5'][-1]:,.2f} / MA20 {doc['rz']['ma20'][-1]:,.2f} 亿")
+          f"MA20 {doc['rz']['ma20'][-1]:,.2f} / MA60 {doc['rz']['ma60'][-1]:,.2f} 亿")
     if ratio_mv[-1] is not None:
         print(f"   沪市融资余额/上证综指流通市值 {ratio_mv[-1]:.2f}%   融资买入/成交额 {ratio_buy[-1]:.2f}%")
     print(f"=== 完成 {time.time() - t0:.0f}s → {OUT_JS} ===")

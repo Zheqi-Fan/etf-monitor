@@ -109,7 +109,7 @@
   // 默认 3 年：1 年窗口看不到比率的完整区间（全样本 1.55~2.46%），
   // 会把「现在 2.0% 处在什么位置」这个最关键的信息裁掉
   // z：底部滑块当前的百分比窗口；null 表示还没拖过，回落到 state.range 的预设
-  const state = { idx: 'sh', range: '3y', ma: 'ma20', z: null };
+  const state = { idx: 'sh', range: '1y', ma: 'ma20', z: null };
   const SPAN = { '1y': 244, '3y': 732, 'all': null };
   function rangeZoom() {
     const span = SPAN[state.range];
@@ -117,7 +117,7 @@
     return { start: (1 - span / N) * 100, end: 100 };
   }
   const curZoom = () => state.z || rangeZoom();
-  const maLabel = () => (state.ma === 'ma20' ? 'MA20' : 'MA5');
+  const maLabel = () => (state.ma === 'ma60' ? 'MA60' : 'MA20');
   // 均线一律金色虚线：与余额/比率的实线区分开，又不抢指数（雾蓝）的位置
   // 均线用虚线；配色按主线的冷暖反着来——图 2 主线是深蓝，均线用金；
   // 比率图主线本身就是金，均线换成更深的暗金，读起来是"同一条线的平滑版"

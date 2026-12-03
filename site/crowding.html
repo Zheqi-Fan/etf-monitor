@@ -162,7 +162,7 @@
       <div class="panel-head">
         <div>
           <h2>A股融资净买入 <span>亿元</span><em class="h2sub">当日加杠杆 · 流量</em></h2>
-          <p class="desc">柱＝当日融资买入额 − 融资偿还额（沪深两市合计）。线＝指数（右轴，默认上证综指）。<b>净买入是流量</b>，反映当天有多少新增杠杆资金进场。区间在<b>图下方滑块</b>调节（四张图联动），右上角按钮可快速回到近1年/近3年/全部。</p>
+          <p class="desc">柱＝当日融资买入额 − 融资偿还额（沪深两市合计）。线＝指数（右轴，默认上证综指）。<b>净买入是流量</b>，反映当天有多少新增杠杆资金进场。区间默认<b>近 1 年</b>，可拖<b>图下方滑块</b>（四张图联动），右上角按钮快速回到近1年/近3年/全部。</p>
         </div>
         <div class="controls">
           <div class="seg" id="mmIdxSeg">
@@ -170,11 +170,11 @@
             <button data-i="hs300">沪深300</button>
           </div>
           <div class="seg" id="mmMaSeg">
-            <button data-m="ma5">MA5</button>
             <button data-m="ma20" class="on">MA20</button>
+            <button data-m="ma60">MA60</button>
           </div>
           <div class="seg" id="mmResetSeg">
-            <button data-r="1y">近1年</button>
+            <button data-r="1y" class="on">近1年</button>
             <button data-r="3y">近3年</button>
             <button data-r="all">全部</button>
           </div>
@@ -189,19 +189,19 @@
       <div class="panel-head">
         <div>
           <h2>A股融资余额与均线 <span>亿元</span><em class="h2sub">杠杆存量</em></h2>
-          <p class="desc">实线＝融资余额（存量），虚线＝均线（右上角可切 MA5 / MA20，默认 MA20）。线＝指数（右轴）。<b>余额是存量</b>，均线用于剔除短期波动看趋势。</p>
+          <p class="desc">实线＝融资余额（存量），虚线＝均线（右上角可切 MA20 / MA60，默认 MA20）。线＝指数（右轴）。<b>余额是存量</b>，均线用于剔除短期波动看趋势。</p>
         </div>
       </div>
       <div id="chartBal" class="chart mid" role="img" aria-label="A股融资余额与均线，叠加指数"></div>
       <p class="chart-note long"><i style="background:rgba(0,0,102,.55)"></i>
-        <b>怎么看：</b>余额与均线的交叉判断杠杆周期——余额上穿均线是加杠杆起点，下穿是去杠杆起点。MA5 反应快、适合抓拐点但假信号多；MA20 慢半拍、更适合确认趋势。余额创新高但 MA20 走平，说明增量已经放缓，是杠杆见顶的早期特征。</p>
+        <b>怎么看：</b>余额与均线的交叉判断杠杆周期——余额上穿均线是加杠杆起点，下穿是去杠杆起点。MA20 反应快、抓拐点但假信号多；MA60 慢半拍、更适合确认中期趋势。余额创新高但 MA60 走平，说明中期增量已经放缓，是杠杆见顶的早期特征。</p>
     </section>
 
     <section class="panel">
       <div class="panel-head">
         <div>
           <h2>融资余额 / 流通市值 <span>%</span><em class="h2sub">杠杆水平</em></h2>
-          <p class="desc"><b>沪市口径</b>：沪市融资余额 ÷ 上证综指流通市值（分子分母同市场，口径严格匹配）。虚线＝该比率的均线（可切 MA5 / MA20），线＝指数（右轴）。<b>这是唯一剔除了市值增长的杠杆指标</b>——余额上涨可能只是盘子变大，占比上升才是真的在加杠杆。</p>
+          <p class="desc"><b>沪市口径</b>：沪市融资余额 ÷ 上证综指流通市值（分子分母同市场，口径严格匹配）。虚线＝该比率的均线（可切 MA20 / MA60，默认 MA20），线＝指数（右轴）。<b>这是唯一剔除了市值增长的杠杆指标</b>——余额上涨可能只是盘子变大，占比上升才是真的在加杠杆。</p>
         </div>
       </div>
       <div id="chartRatioMv" class="chart mid" role="img" aria-label="沪市融资余额占上证综指流通市值比重，叠加均线与指数"></div>
