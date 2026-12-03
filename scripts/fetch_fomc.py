@@ -166,7 +166,19 @@ SRC_PBC = ("人民银行 · 贷款市场报价利率(LPR)",
            "http://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125440/3876551/index.html")
 SRC_LJZ = ("陆家嘴论坛官网", "http://www.lujiazuiforum.org/")
 SRC_BRF = ("“一带一路”国际合作高峰论坛官网", "http://www.beltandroadforum.org/")
-SRC_GOV = ("中国政府网 · 要闻发布", "https://www.gov.cn/yaowen/liebiao/")
+# 没有逐场档案的会议，直接给「最近一次通稿全文」——正文里写明开会日期，点开即可核对
+SRC_CENTRAL_ECON = ("中国政府网 · 2025 年通稿（12/10~11）",
+                    "https://www.gov.cn/yaowen/liebiao/202512/content_7050963.htm")
+SRC_RURAL_WORK = ("中国政府网 · 2025 年通稿（12/29~30）",
+                  "https://www.gov.cn/yaowen/liebiao/202512/content_7053093.htm")
+SRC_FISCAL_WORK = ("财政部 · 2025 年通稿（12/27~28）",
+                   "https://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/202512/t20251228_3980545.htm")
+SRC_FIN_WORK = ("人民网 · 2023 年通稿（10/30~31）",
+                "https://cpc.people.com.cn/n1/2023/1101/c64094-40107631.html")
+SRC_CITY_WORK = ("中国政府网 · 2025 年通稿（7/14~15）",
+                 "https://www.gov.cn/yaowen/liebiao/202507/content_7032083.htm")
+SRC_PRIVATE_SYMP = ("中国政府网 · 2025 年通稿（2/17）",
+                    "https://www.gov.cn/yaowen/liebiao/202502/content_7004103.htm")
 SRC_CIIE = ("中国国际进口博览会官网", "https://www.ciie.org/zbh/index.html")
 SRC_BOAO = ("博鳌亚洲论坛官网", "http://www.boaoforum.org/")
 
@@ -204,17 +216,17 @@ CHINA_RULES = [
      "what": "为中央经济工作会议定调，可提前判断次年政策力度",
      "note": "近年多在 12 月上旬（2024：12/9）"},
     {"name": "中央经济工作会议", "m": 12, "xun": (2, 2), "dur": 2, "exact": False, "type": "定调", "weight": 5,
-     "src": SRC_GOV,
+     "src": SRC_CENTRAL_ECON,
      "what": "一年中权重最高的经济会议：次年财政赤字、货币取向、重点任务排序",
-     "note": "近年多在 12 月中旬（2023：12/11~12，2024：12/11~12）；2021 年曾在 12/8"},
+     "note": "近年多在 12 月中旬（2023：12/11~12，2024：12/11~12，2025：12/10~11）；2021 年曾在 12/8"},
     {"name": "中央农村工作会议", "m": 12, "xun": (3, 3), "dur": 2, "exact": False, "type": "产业", "weight": 2,
-     "src": SRC_GOV,
+     "src": SRC_RURAL_WORK,
      "what": "三农部署，通常紧随中央一号文件起草",
-     "note": "近年均在 12 月下旬（2023：12/19~20，2024：12/17~18）"},
+     "note": "近年均在 12 月下旬（2023：12/19~20，2024：12/17~18，2025：12/29~30）"},
     {"name": "全国财政工作会议", "m": 12, "xun": (3, 3), "dur": 2, "exact": False, "type": "定调", "weight": 3,
-     "src": SRC_GOV,
+     "src": SRC_FISCAL_WORK,
      "what": "次年财政支出强度、专项债与化债安排的具体落地",
-     "note": "近年均在 12 月下旬（2023：12/21~22，2024：12/23~24）"},
+     "note": "近年均在 12 月下旬（2023：12/21~22，2024：12/23~24，2025：12/27~28）"},
 ]
 
 CHINA_IRREGULAR = [
@@ -222,16 +234,16 @@ CHINA_IRREGULAR = [
      "src": SRC_PLEN,
      "what": "三中全会定改革、四中全会定五年规划建议；会议前后的政策预期往往比会议本身更能驱动市场"},
     {"name": "中央金融工作会议", "last": "2023-10-30", "cycle": "约五年一次",
-     "src": SRC_GOV,
+     "src": SRC_FIN_WORK,
      "what": "金融监管顶层设计（2023 年提出「金融强国」），下次预计 2028 年前后"},
     {"name": "中央城市工作会议", "last": "2025-07-14", "cycle": "约十年一次",
-     "src": SRC_GOV,
+     "src": SRC_CITY_WORK,
      "what": "城市更新与房地产长效机制，2025 年为时隔十年重启"},
     {"name": "一带一路国际合作高峰论坛", "last": "2023-10-17", "cycle": "约两年一次（不固定）",
      "src": SRC_BRF,
      "what": "对外投资与基建订单，相关板块的事件驱动"},
     {"name": "民营企业座谈会", "last": "2025-02-17", "cycle": "不定期",
-     "src": SRC_GOV,
+     "src": SRC_PRIVATE_SYMP,
      "what": "民企定心丸，历史上多次成为风险偏好转折点"},
 ]
 
