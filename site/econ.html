@@ -39,8 +39,9 @@
         <p class="eyebrow">Macro Data &middot; Release Calendar</p>
         <h1>经济数据日历</h1>
         <p class="lede">
-          只保留对交易台真正有定价意义的八类：FOMC、非农、CPI、PPI、核心 PCE、GDP（初值）、零售销售、ISM。<br>
-          时间已换算为北京时间，更新于 <b id="econAsOf">—</b>，官方日程覆盖至 <b id="econUntil">—</b>。
+          美国只保留对交易台真正有定价意义的八类：FOMC、非农、CPI、PPI、核心 PCE、GDP（初值）、零售销售、ISM；
+          中国部分取自<b>国家统计局全年发布日程</b>，覆盖 CPI、PPI、PMI、GDP、工增、社零、固投、地产等 16 类发布。<br>
+          时间均为北京时间，更新于 <b id="econAsOf">—</b>，美国官方日程覆盖至 <b id="econUntil">—</b>。
         </p>
       </div>
     </div>
@@ -70,6 +71,33 @@
     <div class="tbl-foot">
       <span>这八类数据决定美元利率路径的市场预期，是 A 股外资流向与风险偏好的主要外部扰动源。</span>
       <span>数据源：BLS / Census 官方年度日程 · BEA 官方 · ForexFactory 周历（预期与前值）</span>
+    </div>
+  </section>
+
+  <section class="panel table-panel">
+    <div class="panel-head">
+      <div>
+        <h2>中国发布日历 <span id="cnRange">—</span></h2>
+        <p class="desc">
+          日期取自<b>国家统计局「主要统计信息发布日程表」</b>——官方年初一次性公布全年固定日期，
+          是唯一能查到确切日期的来源（东方财富、新浪的日历页都由 JS 渲染，抓不到）。
+          时间为北京时间，即发布时间本身，无需换算。<b>「对应数据」</b>是这次发布的统计期：
+          PMI 月末发当月值，其余为上一个月数据。
+        </p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="cnTable">
+        <thead><tr>
+          <th>日期</th><th>时间</th><th>指标</th><th>类别</th>
+          <th>影响</th><th>对应数据</th><th>上次公布</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="tbl-foot">
+      <span id="cnFoot">官方日程之外不猜日期；「上次公布」来自 Tushare，仅 CPI / PPI / PMI 有。</span>
+      <span>社融与金融数据（人民银行）、进出口（海关总署）没有官方固定日程，惯例是每月 10–15 日、7–14 日，本表不收录以免给出假日期。</span>
     </div>
   </section>
 

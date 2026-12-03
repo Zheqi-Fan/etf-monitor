@@ -41,6 +41,43 @@ CACHE = os.path.join(RAW, "econ_calendar.csv")
 BEA_URL = "https://www.bea.gov/news/schedule"
 BEA_NEXT_URL = "https://www.bea.gov/news/schedule/next-year"
 FF_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
+# 中国：国家统计局「主要统计信息发布日程表」——每年年初一次性公布全年固定日期，
+# 是唯一能拿到「确切日期」的权威来源（东方财富/新浪的日历页均由 JS 渲染，服务端取不到）。
+CN_URL = "https://www.stats.gov.cn/sj/fbrc/bnxxfb/"
+CN_SRC = "国家统计局 · 主要统计信息发布日程表"
+# 内容 → (展示名, 类别, 权重, 看什么)；权重 5 最高
+CN_TYPES = {
+    "国民经济运行情况": ("国民经济运行情况", "综合", 5,
+        "GDP（季）、工业增加值、社零、固投同批发布，是单次信息量最大的发布会"),
+    "采购经理指数月度报告": ("官方制造业 PMI", "景气", 4,
+        "月末最后一天发当月值，是领先指标；50 荣枯线上下最受关注"),
+    "居民消费价格指数月度报告": ("CPI", "价格", 4,
+        "当月通胀读数；与 PPI 同日发布，看两者剪刀差"),
+    "工业生产者价格指数月度报告": ("PPI", "价格", 3,
+        "企业端价格，拐点通常领先工业企业利润"),
+    "规模以上工业生产月度报告": ("工业增加值", "生产", 3,
+        "同比增速反映生产端景气"),
+    "固定资产投资（不含农户）月度报告": ("固定资产投资", "投资", 3,
+        "基建、制造业、地产三分项看结构"),
+    "房地产开发和销售情况月度报告": ("房地产投资与销售", "地产", 3,
+        "地产链的核心月度读数：投资、新开工、销售面积与金额"),
+    "社会消费品零售总额月度报告": ("社会消费品零售总额", "消费", 3,
+        "消费复苏的直接读数，看同比与季调后环比"),
+    "商品住宅销售价格指数月度报告": ("70 城房价", "地产", 2,
+        "环比上涨城市数是地产松紧政策的风向标"),
+    "工业经济效益月度报告": ("工业企业利润", "盈利", 2,
+        "盈利周期读数，与 PPI 相互印证"),
+    "2025年国民经济和社会发展统计公报": ("统计公报（年度）", "综合", 2,
+        "上一年度的最终核算数据，修正 GDP 总量与结构"),
+    "能源生产情况月度报告": ("能源生产", "生产", 1, "原煤、原油、发电量"),
+    "全国居民收支情况季度报告": ("居民收支", "消费", 1, "人均可支配收入与消费支出"),
+    "全国工业产能利用率季度报告": ("产能利用率", "生产", 1, "判断产能过剩程度"),
+    "季度主要行业增加值初步核算报告": ("行业增加值", "综合", 1, "分行业增加值结构"),
+    "规模以上文化及相关产业生产经营季度报告": ("文化产业", "产业", 1, "文化产业营收"),
+}
+CN_WD = {"一": 0, "二": 1, "三": 2, "四": 3, "五": 4, "六": 5, "日": 6}
+CN_CELL = re.compile(r"(\d{1,2})/([一二三四五六日])")
+
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
 
@@ -89,7 +126,7 @@ def to_beijing(d, hm):
     return dt.strftime("%H:%M"), dt.date().isoformat()
 
 
-def _get(url, as_json=False, tries=3, timeout=25):
+def _get(url, as_json=False, tries=3, timeout=25, encoding=None):
     """ForexFactory 偶发 429，BEA 偶发超时，统一做指数退避重试。
 
     重试预算要压在 run_update 给本脚本的调用超时之内。
@@ -101,7 +138,11 @@ def _get(url, as_json=False, tries=3, timeout=25):
             if r.status_code in (429, 502, 503, 504):
                 raise requests.HTTPError(f"HTTP {r.status_code}")
             r.raise_for_status()
-            return r.json() if as_json else r.text
+            if as_json:
+                return r.json()
+            if encoding:
+                r.encoding = encoding
+            return r.text
         except Exception as e:
             last = e
             if i < tries - 1:
@@ -336,6 +377,122 @@ def gen_fomc():
     return out
 
 
+# ---------------------------------------------------------------- 中国
+def _cn_table(html):
+    """把日程表按 rowspan/colspan 展开成规整网格，避免月份列与时间列错位。"""
+    tbl = re.search(r"<table.*?</table>", html, re.S)
+    if not tbl:
+        return []
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", tbl.group(0), re.S)
+    grid, pend = [], {}
+    for r in rows:
+        cells = []
+        for m in re.finditer(r"<td([^>]*)>(.*?)</td>", r, re.S):
+            attr, body = m.group(1), m.group(2)
+            rs = re.search(r'rowspan="(\d+)"', attr)
+            cs = re.search(r'colspan="(\d+)"', attr)
+            cells.append((re.sub(r"\s+", " ", re.sub(r"<[^>]*>", "", body)).strip(),
+                          int(rs.group(1)) if rs else 1,
+                          int(cs.group(1)) if cs else 1))
+        line, ci, k, guard = [], 0, 0, 0
+        while (k < len(cells) or any(c >= ci for c in pend)) and guard < 300:
+            guard += 1
+            if ci in pend:
+                txt, left = pend[ci]
+                line.append(txt)
+                if left - 1 > 0:
+                    pend[ci] = (txt, left - 1)
+                else:
+                    del pend[ci]
+                ci += 1
+                continue
+            if k >= len(cells):
+                line.append("")
+                ci += 1
+                continue
+            txt, rs, cspan = cells[k]
+            k += 1
+            for _ in range(cspan):
+                line.append(txt)
+                ci += 1
+                if rs > 1:
+                    pend[ci - 1] = (txt, rs - 1)
+        grid.append(line)
+    return grid
+
+
+def fetch_cn_schedule():
+    """国家统计局全年发布日程。日期由官方年初公布，用「日/星期」双校验，错位即丢弃。"""
+    html = _get(CN_URL, timeout=30, encoding="utf-8")
+    ym = re.search(r"(20\d{2})年国家统计局主要统计信息发布日程表", html)
+    if not ym:
+        raise ValueError("未找到日程表年份标题")
+    year = int(ym.group(1))
+    grid = _cn_table(html)
+    out, dropped = [], 0
+    for i, g in enumerate(grid):
+        if len(g) < 14 or not g[0].isdigit():
+            continue
+        months = g[2:14]
+        if not any(CN_CELL.search(x or "") for x in months):
+            continue
+        trow = grid[i + 1] if i + 1 < len(grid) else [""] * 14
+        name = g[1].strip()
+        label, cat, weight, what = CN_TYPES.get(
+            name, (name, "其他", 1, ""))
+        for mi, cell in enumerate(months, start=1):
+            for dd, wd in CN_CELL.findall(cell or ""):
+                try:
+                    d = date(year, mi, int(dd))
+                except ValueError:
+                    dropped += 1
+                    continue
+                if d.weekday() != CN_WD[wd]:      # 日期与星期不符 → 解析错位
+                    dropped += 1
+                    continue
+                tm = trow[1 + mi] if len(trow) > 1 + mi else ""
+                tm = tm if re.match(r"^\d{1,2}:\d{2}$", tm or "") else ""
+                # PMI 月末发当月值，其余为上一个月数据
+                ref = d if "采购经理" in name else (d.replace(day=1) - timedelta(days=1))
+                out.append({
+                    "date": d.isoformat(), "time": tm, "title": label, "cat": cat,
+                    "weight": weight, "what": what, "source": CN_SRC,
+                    "raw_name": name,
+                    "ref_month": ref.strftime("%Y-%m"),
+                })
+    out.sort(key=lambda e: (e["date"], e["time"]))
+    print(f"   国家统计局日程（{year}）：{len(out)} 条" + (f"，丢弃 {dropped} 条对不上的" if dropped else ""))
+    return year, out
+
+
+def cn_latest_values():
+    """Tushare 的中国宏观最新公布值，作为各条发布的一栏「上次公布」。"""
+    try:
+        import tushare_source as ts
+    except Exception as e:
+        print(f"   跳过中国数值（tushare 不可用）：{str(e)[:60]}")
+        return {}
+    specs = {
+        "CPI": ("cn_cpi", {}, "nt_yoy", "同比", "%"),
+        "PPI": ("cn_ppi", {}, "ppi_yoy", "同比", "%"),
+        "PMI": ("cn_pmi", {}, "pmi010000", "", ""),
+    }
+    out = {}
+    for key, (api, params, field, suffix, unit) in specs.items():
+        try:
+            df = ts._query(api, dict(params, start_m="202401", end_m="203012"),
+                           f"month,{field}")
+            if not len(df):
+                continue
+            df = df.dropna(subset=[field]).sort_values("month")
+            last = df.iloc[-1]
+            v = float(last[field])
+            out[key] = {"month": str(last["month"]), "text": f"{v:+.1f}{unit}" if suffix else f"{v:.1f}"}
+        except Exception as e:
+            print(f"   中国数值 {key} 失败：{str(e)[:60]}")
+    return out
+
+
 def main():
     today = date.today()
     old = {}
@@ -390,6 +547,24 @@ def main():
     fomc = gen_fomc()
     events += fomc
     print(f"FOMC 决议：{len(fomc)} 场")
+
+    # 中国：国家统计局全年日程
+    cn_year, cn_events, cn_note = None, [], None
+    try:
+        cn_year, cn_events = fetch_cn_schedule()
+    except Exception as e:
+        print(f"国家统计局日程抓取失败：{str(e)[:100]}")
+        cn_events = (old.get("china") or {}).get("events") or []
+        cn_year = (old.get("china") or {}).get("year")
+        cn_note = "国家统计局日程本次抓取失败，沿用上一次结果"
+    vals = cn_latest_values()
+    for e in cn_events:
+        key = {"CPI": "CPI", "PPI": "PPI", "官方制造业 PMI": "PMI"}.get(e["title"])
+        if key and key in vals:
+            e["last"] = vals[key]
+    if cn_events:
+        miss = [e for e in cn_events if e.get("last")]
+        print(f"   其中 {len(miss)} 条带 Tushare 上次公布值")
 
     # 合并去重：同一天同一类别只留一条，官方来源优先
     prio = {econ_schedule.SRC_BLS: 5, econ_schedule.SRC_CENSUS: 5,
@@ -479,6 +654,13 @@ def main():
             ],
         },
         "events": rows,
+        "china": {
+            "year": cn_year,
+            "source": {"name": CN_SRC, "url": CN_URL},
+            "note": cn_note,
+            "events": cn_events,
+            "last_values": vals,
+        },
     }
 
     with open(OUT_JSON, "w", encoding="utf-8") as f:
@@ -488,7 +670,11 @@ def main():
         json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
         f.write(";\n")
 
-    print(f"\n=== 完成 === 共 {len(rows)} 条，其中未来 {len(future)} 条")
+    cn_future = [e for e in cn_events if e["date"] >= today.isoformat()]
+    print(f"\n=== 完成 === 美国 {len(rows)} 条（未来 {len(future)}）；中国 {len(cn_events)} 条（未来 {len(cn_future)}）")
+    if cn_future:
+        n = cn_future[0]
+        print(f"下一个中国数据 {n['date']} {n['time']} {n['title']}（{n['ref_month']} 数据）")
     if future:
         n = future[0]
         print(f"下一项 {n['date_bj']} {n['time_bj']}（北京）{n['title'][:40]} · {n['source']}")

@@ -5,7 +5,8 @@
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 
   const BLUE = '#000066', GOLD = '#a8890a', RED = '#c7000b', GREEN = '#0d7a63';
-  const today = new Date().toISOString().slice(0, 10);
+  // 页面上的时间都是北京时间，取「今天」也要按北京时间算，否则凌晨 0–8 点会错一天
+  const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 
   if (!E) {
     $$('.econ-empty').forEach(e => { e.hidden = false; });
@@ -33,6 +34,13 @@
         sub: '八类核心数据合计', color: '#5b7cc4' },
       { label: '未来两周高影响', v: (m.week_high || 0) + ' 项',
         sub: '★ 级别，14 天内', color: RED },
+      { label: '下一个中国数据',
+        v: (() => { const c = (E.china || {}).events || [];
+                    const f = c.find(e => e.date >= today); return f ? f.title : '—'; })(),
+        sub: (() => { const c = (E.china || {}).events || [];
+                      const f = c.find(e => e.date >= today);
+                      return f ? f.date + ' ' + (f.time || '') + ' · ' + f.ref_month + ' 数据' : ''; })(),
+        color: GREEN },
     ];
     kp.innerHTML = items.map(k => `
       <div class="kpi" style="border-top:2px solid ${k.color}">
@@ -80,6 +88,51 @@
       }).join('');
     }
   }
+
+  /* ---------------- 中国发布日历 ---------------- */
+  (function china() {
+    const C = E.china || {};
+    const list = (C.events || []).filter(e => e.date >= today);
+    const rng = $('#cnRange');
+    if (rng && list.length) {
+      rng.textContent = list[0].date.slice(0, 7) + ' – ' + list[list.length - 1].date.slice(0, 7);
+    }
+    const foot = $('#cnFoot');
+    if (foot && C.year) {
+      const all = (C.events || []).length;
+      foot.textContent = '2026 年官方日程共 ' + all + ' 条，已发布 '
+        + (all - list.length) + ' 条。「上次公布」来自 Tushare，仅 CPI / PPI / PMI 有。';
+    }
+    const tb = $('#cnTable tbody');
+    if (!tb) return;
+    if (!list.length) {
+      const why = C.note ? '（' + C.note + '）' : '';
+      tb.innerHTML = '<tr><td colspan="7" class="muted">未来没有已公布的中国发布日程' + why
+        + '——国家统计局通常在 12 月底公布次年的全年日程，届时自动更新。</td></tr>';
+      return;
+    }
+    // 「上次公布」只在够多事件有时才占一列，避免一排破折号
+    const withLast = list.filter(e => e.last).length;
+    const showLast = withLast >= 3;
+    if (!showLast) {
+      const ths = $$('#cnTable thead th');
+      if (ths.length === 7) ths[6].hidden = true;
+    }
+    const star = w => (w >= 5 ? '★★★' : w >= 4 ? '★★' : w >= 3 ? '★' : '·');
+    tb.innerHTML = list.map((e, i) => {
+      const isNext = i === 0;
+      const last = e.last ? `${e.last.month.slice(0, 4)}-${e.last.month.slice(4)}：${e.last.text}` : '—';
+      return `<tr${isNext ? ' style="background:#f4f6fd"' : ''}>
+        <td class="mono">${e.date}</td>
+        <td class="mono">${e.time || '—'}</td>
+        <td>${e.title}${e.what ? `<span style="display:block;font-size:11px;color:var(--faint)">${e.what}</span>` : ''}</td>
+        <td>${e.cat}</td>
+        <td style="color:${GOLD};white-space:nowrap">${star(e.weight)}</td>
+        <td class="mono">${e.ref_month}</td>
+        ${showLast ? `<td class="num">${last}</td>` : ''}
+      </tr>`;
+    }).join('');
+  })();
 
   /* ---------------- 来源说明 ---------------- */
   const notes = $('#econNotes');
