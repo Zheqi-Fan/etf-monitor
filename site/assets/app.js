@@ -436,8 +436,8 @@
   })();
 
   const turnChart = mk($('#chartTurnover'), {});
-  // 成交额图叠加的指数：与两融页同一套「雾蓝 = 指数」的视觉约定
-  const IDX_LINE = '#5f6fa0';
+  // 成交额图叠加的指数：与两融页同一套「中性灰 = 基准指数」的视觉约定
+  const IDX_LINE = '#6b7280';
   const idxName = () => (state.turnIdx === 'hs300' ? '沪深300' : '上证综指');
   const idxArr = () => (state.turnIdx === 'hs300' ? (D.hs300 || []) : (D.sh || []));
 

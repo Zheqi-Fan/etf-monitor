@@ -187,6 +187,13 @@ h1 em{font-style:normal;color:var(--red-2);text-shadow:0 2px 18px rgba(0,0,0,.35
 .panel h2{font-size:16px;margin:0;letter-spacing:-.01em;font-weight:700}
 .panel h2:before{content:"";display:inline-block;width:3px;height:13px;background:var(--red);border-radius:2px;margin-right:8px;vertical-align:-1px}
 .panel h2 span{font-weight:400;color:var(--faint);font-size:12px;margin-left:8px}
+/* h2 里的一句话副标题：先说这张图在讲什么，再谈细节 */
+.panel h2 .h2sub{
+  display:inline-block;margin-left:10px;padding:2px 8px;border-radius:5px;
+  background:var(--blue-soft);color:var(--navy);
+  font-size:10.5px;font-weight:600;letter-spacing:.02em;
+  vertical-align:2px;white-space:nowrap;
+}
 .panel .desc{font-size:11.5px;color:var(--muted);margin:2px 0 0}
 .chart{width:100%;height:320px}
 .chart.tall{height:510px}

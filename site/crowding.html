@@ -68,7 +68,7 @@
   <section class="panel">
     <div class="panel-head">
       <div>
-        <h2>期货主力持仓量 <span>手</span></h2>
+        <h2>期货主力持仓量 <span>手</span><em class="h2sub">对冲盘规模</em></h2>
         <p class="desc">IF / IH / IC / IM 主力合约持仓量，代表对冲盘的总体规模。</p>
       </div>
       <div class="asof-chip">数据日 <b id="oiAsOf">—</b></div>
@@ -81,7 +81,7 @@
   <section class="panel table-panel">
     <div class="panel-head">
       <div>
-        <h2>分 ETF 头寸 <span>按大小盘折叠</span></h2>
+        <h2>分 ETF 头寸 <span>按大小盘折叠</span><em class="h2sub">杠杆分布</em></h2>
         <p class="desc">按<b>大小盘折叠</b>，收起时只显示该组的规模、融资余额与占比合计。展开为逐只明细：融资、融券余额以亿元计，占比各自除以该 ETF 当日规模，最后一列为近 20 日净申购占规模。</p>
       </div>
       <div class="asof-chip">数据日 <b id="crowdDate">—</b><span id="crowdCov">—</span></div>
@@ -144,7 +144,7 @@
   <section class="panel mkt-panel">
     <div class="panel-head">
       <div>
-        <h2>融资余额变化 <span>亿元</span></h2>
+        <h2>融资余额变化 <span>亿元</span><em class="h2sub">存量日变动</em></h2>
         <p class="desc" id="mktStreak">—</p>
       </div>
       <div class="mkt-head-right">
@@ -166,7 +166,7 @@
     <section class="panel">
       <div class="panel-head">
         <div>
-          <h2>A股融资净买入 <span>亿元</span></h2>
+          <h2>A股融资净买入 <span>亿元</span><em class="h2sub">当日加杠杆 · 流量</em></h2>
           <p class="desc">柱＝当日融资买入额 − 融资偿还额（沪深两市合计）。线＝指数（右轴，默认上证综指）。<b>净买入是流量</b>，反映当天有多少新增杠杆资金进场。</p>
         </div>
         <div class="controls">
@@ -193,7 +193,7 @@
     <section class="panel">
       <div class="panel-head">
         <div>
-          <h2>A股融资余额与均线 <span>亿元</span></h2>
+          <h2>A股融资余额与均线 <span>亿元</span><em class="h2sub">杠杆存量</em></h2>
           <p class="desc">实线＝融资余额（存量），虚线＝均线（右上角可切 MA5 / MA20，默认 MA5）。线＝指数（右轴）。<b>余额是存量</b>，均线用于剔除短期波动看趋势。</p>
         </div>
       </div>
@@ -205,19 +205,20 @@
     <section class="panel">
       <div class="panel-head">
         <div>
-          <h2>融资余额 / 流通市值 <span>%</span></h2>
+          <h2>融资余额 / 流通市值 <span>%</span><em class="h2sub">杠杆水平</em></h2>
           <p class="desc"><b>沪市口径</b>：沪市融资余额 ÷ 上证综指流通市值（分子分母同市场，口径严格匹配）。虚线＝该比率的均线（可切 MA5 / MA20），线＝指数（右轴）。<b>这是唯一剔除了市值增长的杠杆指标</b>——余额上涨可能只是盘子变大，占比上升才是真的在加杠杆。</p>
         </div>
       </div>
       <div id="chartRatioMv" class="chart mid" role="img" aria-label="沪市融资余额占上证综指流通市值比重，叠加均线与指数"></div>
       <p class="chart-note long"><i style="background:rgba(168,137,10,.35)"></i>
+        <b>怎么看：</b>这是全页唯一剔除了市值增长的指标——余额涨可能只是盘子变大，占比涨才是真的在加杠杆。水平值看区间位置（2022 年以来 1.55%~2.46%，中位 1.97%），斜率看方向：占比在抬升而指数横盘，是最典型的杠杆泡沫积累形态。<b>注意 2% 这个数不能和"全 A 两融 2.4%"直接比</b>，那是另一个口径。<br>
         <b>为什么是沪市而不是全 A：</b>没有全 A 指数的流通市值接口——<code>index_dailybasic</code> 对中证全指（000985）、中证流通（000902）、国证 A 指（399317）均无数据，深证综指（399106）也不支持。全 A 口径只能逐日汇总 5,600 只个股的 <code>circ_mv</code>，实测约 4~15 秒/天，全历史要 1 小时以上，不适合每日更新。<b>沪市口径的分子分母同市场，比率是干净的</b>，水平值不等于全 A 口径（全 A 约 2.4%，沪市约 2.0%），但趋势可比。</p>
     </section>
 
     <section class="panel">
       <div class="panel-head">
         <div>
-          <h2>融资买入额 / A股成交额 <span>%</span></h2>
+          <h2>融资买入额 / A股成交额 <span>%</span><em class="h2sub">杠杆水平 / 情绪</em></h2>
           <p class="desc">融资买入占全市场成交额的比重，衡量<b>杠杆资金在交易中的参与度</b>。虚线＝均线，线＝指数（右轴）。<span id="mmBuyEtf"></span></p>
         </div>
       </div>
@@ -229,7 +230,7 @@
     <section class="panel">
       <div class="panel-head">
         <div>
-          <h2>分行业融资净买入 <span id="mmIndDate">—</span></h2>
+          <h2>分行业融资净买入 <span id="mmIndDate">—</span><em class="h2sub">杠杆结构</em></h2>
           <p class="desc">按 Tushare 行业分类汇总逐股 (融资买入 − 融资偿还)，取当日净买入最高与最低各 10 个行业，与前一交易日对比。</p>
         </div>
       </div>

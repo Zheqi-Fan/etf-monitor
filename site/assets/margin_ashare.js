@@ -5,9 +5,10 @@
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 
   const RED = '#c7000b', GREEN = '#0d7a63', BLUE = '#000066', GOLD = '#a8890a';
-  // 指数是双轴里的"背景"序列，用中性色但不能太淡：
-  // 原 #b3b9c6 对白底只有 1.97:1（网格线级别），叠在余额的深蓝面积上更糊
-  const IDX = '#5f6fa0';   // 对白底 4.92:1
+  // 指数是双轴里的"背景"序列，用中性灰而不是蓝：
+  // 融资余额是深 navy(#000066)，雾蓝与它同色系、明度也接近（L 0.0096 vs 0.1634），
+  // 叠在余额的面积填充上分不清。改中性灰后靠"饱和度差"区分，一眼可辨。
+  const IDX = '#6b7280';   // 对白底 4.83:1
   const text = { color: '#69707f', fontSize: 11, fontFamily: '-apple-system,PingFang SC,sans-serif' };
   const tipBase = {
     trigger: 'axis', backgroundColor: 'rgba(0,0,45,.95)', borderWidth: 0,
@@ -205,7 +206,7 @@
         { name: '融资余额', type: 'line', yAxisIndex: 0, data: (R.bal || []).slice(a), symbol: 'none', z: 4,
           lineStyle: { width: 2.0, color: BLUE },
           areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(0,0,102,.14)' }, { offset: 1, color: 'rgba(0,0,102,0)' }]) } },
+            { offset: 0, color: 'rgba(0,0,102,.10)' }, { offset: 1, color: 'rgba(0,0,102,0)' }]) } },
         maSeries(ma, a),
         { name: '指数', type: 'line', yAxisIndex: 1, data: idxSeries().slice(a), symbol: 'none', z: 2,
           lineStyle: { width: 1.7, color: IDX, shadowColor: '#fff', shadowBlur: 3 } }
