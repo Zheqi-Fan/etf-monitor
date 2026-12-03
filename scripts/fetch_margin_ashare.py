@@ -456,6 +456,79 @@ def main():
         "已改用余额差分兜底" + (f"：{', '.join(net_q['patched_dates'])}" if net_q["patched"] else "")
     )
 
+    # ---- 场景序列：融资 5 日 × 价格 5 日 × 融券 20 日 × 杠杆水位位置 ----
+    # 判定顺序即读法顺序：先看增量，再看是否与价格同向，最后用位置过滤。
+    # 融券窗口取 20 日：融券流量只有融资的百分之一量级，单日回补就能翻转 5 日方向。
+    def _pctl_full(v):
+        x = [t for t in ratio_tot if t is not None]
+        return None if v is None else 100.0 * sum(1 for t in x if t < v) / len(x)
+
+    codes = []
+    for i in range(N_D := len(dates)):
+        if i < 21 or net[i] is None:
+            codes.append(None)
+            continue
+        s5, q20 = net[i - 4:i + 1], rq_net[i - 19:i + 1]
+        if any(t is None for t in s5) or any(t is None for t in q20) or sh[i - 5] is None:
+            codes.append(None)
+            continue
+        n5, qs = sum(s5), sum(q20)
+        idx5 = (sh[i] / sh[i - 5] - 1) * 100
+        pos = _pctl_full(ratio_tot[i])
+        if n5 > 0 and qs > 0:
+            codes.append("D")
+        elif qs > 0 and idx5 < 0:
+            codes.append("C")
+        elif n5 > 0 and idx5 > 0:
+            codes.append("A")
+        elif n5 > 0:
+            codes.append("A2")
+        elif pos is not None and pos >= 70:
+            codes.append("B")
+        else:
+            codes.append("E")
+
+    SCENE_NAME = {"A": "趋势增强", "A2": "逆势加杠杆", "B": "降杠杆预警",
+                  "C": "空头升温", "D": "分歧放大", "E": "去杠杆"}
+    W = 244
+    st = max(0, len(dates) - W)
+    episodes, cur, s0 = [], codes[st], st
+    for i in range(st + 1, len(dates)):
+        if codes[i] != cur:
+            episodes.append((s0, i - 1, cur))
+            cur, s0 = codes[i], i
+    episodes.append((s0, len(dates) - 1, cur))
+
+    def _ep(a, b, c):
+        return {
+            "from": dates[a], "to": dates[b], "code": c, "name": SCENE_NAME.get(c, "—"),
+            "days": b - a + 1,
+            "idx_ret": None if (sh[a] is None or sh[b] is None) else round((sh[b] / sh[a] - 1) * 100, 2),
+            # 段末的滚动读数 —— 与判定用的口径一致，读者能对上「为什么是这一类」
+            "net5_end": round(sum(t for t in net[max(0, b - 4):b + 1] if t is not None), 1),
+            "rq20_end": round(sum(t for t in rq_net[max(0, b - 19):b + 1] if t is not None), 2),
+            "net_sum": round(sum(t for t in net[a:b + 1] if t is not None), 1),
+            "pos": None if ratio_tot[b] is None else round(_pctl_full(ratio_tot[b]), 0),
+        }
+
+    eps = [_ep(a, b, c) for a, b, c in episodes if c]
+    # 每个场景挑最长的那段做示例，够说明问题又不至于堆满屏
+    # 只挑持续 3 天以上的段落：一天的段落做示例没有说服力
+    picks, seen = [], set()
+    for e in sorted(eps, key=lambda x: -x["days"]):
+        if e["code"] in seen or e["days"] < 3:
+            continue
+        seen.add(e["code"])
+        picks.append(e)
+    picks.sort(key=lambda x: x["from"])
+
+    scene_doc = {
+        "window_days": W, "from": dates[st],
+        "codes": codes[st:], "episodes": eps, "picks": picks,
+        "names": SCENE_NAME,
+        "dist": {k: sum(1 for c in codes[st:] if c == k) for k in SCENE_NAME},
+    }
+
     ind_dates = dates[-2:]
     industry, etf_share = fetch_industry(ind_dates)
 
@@ -526,6 +599,7 @@ def main():
                "regime_from": RQ_REGIME_FROM},
         "total": {"bal": total_bal, **total_meta},
         "industry": {"dates": ind_dates, "data": industry},
+        "scene": scene_doc,
     }
 
     with open(OUT_JSON, "w", encoding="utf-8") as f:

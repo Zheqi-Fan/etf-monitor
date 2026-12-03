@@ -19,10 +19,11 @@ DATA = os.path.join(ROOT, "data")
 DIST = os.path.join(ROOT, "dist")
 
 PAGES = ["index.html", "method.html", "basis.html", "crowding.html",
-         "fomc.html", "econ.html", "hk.html", "options.html"]
+         "fomc.html", "econ.html", "hk.html", "options.html", "scenarios.html"]
 
 ASSETS = [
     "style.css", "app.js", "realtime.js", "deriv.js", "fomc.js", "econ.js", "hk.js", "options.js", "margin_ashare.js",
+    "scenarios.js",
     "favicon.svg", "preview.png",
     "vendor/echarts.min.js", "vendor/plotly-basic.min.js", "vendor/plotly-cartesian.min.js",
 ]

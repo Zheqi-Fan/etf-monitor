@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>两融场景详解 · 国家队 ETF 申购监测</title>
+<meta name="description" content="融资净买入、价格、融券与杠杆水位四个维度的组合，拆成六个状态：趋势增强、逆势加杠杆、降杠杆预警、空头升温、分歧放大、去杠杆。附近一年真实时段对照。">
+<meta name="theme-color" content="#000066">
+<meta property="og:type" content="article">
+<meta property="og:title" content="两融场景详解 · ETF 资金流监测">
+<meta property="og:description" content="四个维度怎么组合成六个状态，以及近一年每个状态在什么时候出现过、后来怎么走。">
+<meta property="og:url" content="https://zheqi-fan.github.io/etf-monitor/scenarios.html">
+<meta property="og:site_name" content="State Flow">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://zheqi-fan.github.io/etf-monitor/assets/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://zheqi-fan.github.io/etf-monitor/assets/preview.png">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+<div class="app">
+
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-top">
+      <div class="brand">
+        <span class="brand-mark">SF</span>
+        <div><b>STATE FLOW</b><small>国家队 ETF 申购监测</small></div>
+      </div>
+      <div class="hero-meta">
+        <a class="pill ghost" href="index.html">&#8592; 返回看板</a>
+        <a class="pill ghost" href="crowding.html">拥挤度与两融 &#8594;</a>
+      </div>
+    </div>
+    <div class="hero-main solo">
+      <div class="hero-copy">
+        <p class="eyebrow">Margin &middot; Four Dimensions &middot; Six States</p>
+        <h1>两融场景详解</h1>
+        <p class="lede">
+          两融数据的价值不在单个数字，而在<b>组合</b>：同样的「净买入 +100 亿」，<br>
+          指数在涨还是在跌、融券在加还是在减、杠杆水位在高位还是低位，含义完全不同。<br>
+          这里把四个维度拆成六个可判定的状态，并用近一年真实数据标出它们各自出现在什么时候。
+        </p>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap container" id="main">
+
+  <section class="panel caliber">
+    <div class="panel-head">
+      <div>
+        <h2>判定顺序 <span>先增量 · 再看价格 · 最后位置</span></h2>
+        <p class="desc">顺序比指标重要。跳过任何一步都会得出相反的结论。</p>
+      </div>
+    </div>
+    <ul class="calib-list">
+      <li><b>第一步 增量</b>：融资净买入（<code>rzmre − rzche</code>）是流量，余额是存量。余额高只说明「高位套着没还」，不代表今天还在加仓。</li>
+      <li><b>第二步 方向</b>：净买入要看<b>连续 5 个交易日</b>的累计方向，单日跳动多为噪声。</li>
+      <li><b>第三步 结合价格</b>：两融只告诉你资金行为，不告诉你涨跌。净买入与指数同向才算趋势，背离要么是埋伏、要么是硬扛。</li>
+      <li><b>第四步 位置过滤</b>：同样的加杠杆，在杠杆水位 90 分位和 40 分位风险完全不同。</li>
+      <li><b>融券取 20 日</b>：融券流量只有融资的百分之一量级，单日几千股的回补就能翻转 5 日方向，短窗口不可靠。</li>
+    </ul>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>近一年场景切换 <span id="scRange">—</span><em class="h2sub">底色即场景</em></h2>
+        <p class="desc">线＝上证综指（左轴），淡柱＝融资 5 日净买入（右轴）。背景色带是当日判定结果，相邻同色的连续区间合并成一段。悬停看四个维度的原始读数。</p>
+      </div>
+    </div>
+    <div id="scChart" class="chart tall" role="img" aria-label="近一年上证综指走势，背景按两融场景着色"></div>
+    <div class="sc-legend" id="scLegend"></div>
+    <p class="chart-note long"><i style="background:rgba(0,0,102,.20)"></i>
+      <b>怎么看：</b>色带的<b>切换频率</b>本身就是信息——一年内切了 <b id="scEpsCount">—</b> 次，说明多数日子在几个状态之间来回摆，单日判定不必当真。真正有信号的是<b>连续同色且持续 5 天以上</b>的段落，下面的表格只列这些。</p>
+  </section>
+
+  <section class="panel table-panel">
+    <div class="panel-head">
+      <div>
+        <h2>近一年最明显的几个时段 <span>每个场景取最长的一段</span></h2>
+        <p class="desc">「5 日净买入」「20 日融券」取段末读数，与判定口径一致，便于核对为什么会归到这一类；「区间指数」是整段的涨跌。</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="scTable">
+        <thead><tr>
+          <th>区间</th><th>场景</th><th>天数</th><th>区间指数</th>
+          <th>5 日净买入</th><th>20 日融券</th><th>杠杆水位</th><th>当时发生了什么</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="tbl-foot"><span>数据：Tushare <code>margin</code> · <code>index_daily</code> · <code>daily_info</code>，与「拥挤度与两融」页同源</span></div>
+  </section>
+
+  <div class="rows" id="scCards"></div>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>这套判定的边界</h2>
+        <p class="desc">它不是预测模型，只是把四个读数翻译成一句话。</p>
+      </div>
+    </div>
+    <div class="unavail">
+      <div>
+        <b>① 判定是机械的</b>
+        <p>同样的输入永远得到同样的输出，不看新闻、不看政策、不看板块。它的作用是统一口径，不是替你下判断。</p>
+      </div>
+      <div>
+        <b>② 「分歧放大」不是方向信号</b>
+        <p>多空同时上杠杆只说明波动会变大，不说明往哪边。这是最容易被误读的一格。</p>
+      </div>
+      <div class="unavail-why">
+        <b>为什么用 5 日 / 20 日：</b>融资取 5 日是为了抓住当下脉冲（11-27 单日核心池 +371 亿这种转折不能被平滑掉）；融券取 20 日是因为它的流量只有融资的 1%，5 日窗口会被单日回补主导。<br>
+        <b>「去杠杆」是兜底：</b>净买入为负且水位不高时归到这一类，近一年只出现过 1 天——说明这个市场大部分时间是「融资在动、但水位不低」，真正的低水位去杠杆反而少见。
+      </div>
+    </div>
+  </section>
+
+  <p class="back"><a href="index.html">&#8592; 返回看板</a> &nbsp;·&nbsp; <a href="crowding.html">拥挤度与两融</a> &nbsp;·&nbsp; <a href="basis.html">基差与对冲成本</a> &nbsp;·&nbsp; <a href="options.html">期权隐含矩</a> &nbsp;·&nbsp; <a href="method.html">技术细节</a></p>
+</main>
+
+</div>
+<script src="assets/vendor/echarts.min.js"></script>
+<script src="data/margin_ashare_data.js"></script>
+<script src="assets/scenarios.js"></script>
+</body>
+</html>

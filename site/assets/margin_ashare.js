@@ -291,7 +291,8 @@
           shortUp ? 'neg' : 'pos')}
         ${chip('位置 · 杠杆水位', pos == null ? '—' : pos + ' 分位', pos >= 70 ? 'warn' : '')}
       </div>
-      <p class="sc-todo"><b>怎么做：</b>${todo}</p>`;
+      <p class="sc-todo"><b>怎么做：</b>${todo}
+        <a class="sc-more" href="scenarios.html">六个场景的判定与实例 &#8594;</a></p>`;
   })();
 
   /* 总量图的一行读数：当前值 + 距峰值 */
