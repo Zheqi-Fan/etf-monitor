@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>拥挤度、头寸与全市场两融 · 国家队 ETF 申购监测</title>
-<meta name="description" content="核心池 ETF 的融资/融券余额、期货主力持仓量，以及全市场两融的净买入、余额与杠杆强度，用于判断杠杆与对冲盘的拥挤程度。">
+<title>全市场两融 · 国家队 ETF 申购监测</title>
+<meta name="description" content="A股两融余额、融资净买入、杠杆水位、融券空头动向与分行业流向，含场景判定与口径标注。">
 <meta name="theme-color" content="#000066">
 <meta property="og:type" content="article">
-<meta property="og:title" content="拥挤度、头寸与全市场两融 · ETF 资金流监测">
-<meta property="og:description" content="核心池 ETF 的融资/融券余额、期货主力持仓量，以及全市场两融的净买入、余额与杠杆强度，用于判断杠杆与对冲盘的拥挤程度。">
+<meta property="og:title" content="全市场两融 · ETF 资金流监测">
+<meta property="og:description" content="A股两融余额、融资净买入、杠杆水位分档、融券空头动向与分行业流向，含场景判定与口径标注。">
 <meta property="og:url" content="https://zheqi-fan.github.io/etf-monitor/crowding.html">
 <meta property="og:site_name" content="State Flow">
 <meta property="og:locale" content="zh_CN">
@@ -36,13 +36,12 @@
     </div>
     <div class="hero-main solo">
       <div class="hero-copy">
-        <p class="eyebrow">Crowding &middot; Leverage &middot; Positioning</p>
-        <h1>拥挤度、头寸与全市场两融</h1>
+        <p class="eyebrow">Margin &middot; Leverage &middot; Positioning</p>
+        <h1>全市场两融</h1>
         <p class="lede">
-          份额是“谁买了多少”，这里是“谁借了钱在买、谁在做反向”。<br>
-          <b>核心池</b>：20 只 ETF 的融资/融券存量、期货主力持仓量与逐只明细；<b>全市场</b>：沪深融资的流量、存量、杠杆强度与行业流向。<br>
-          本页四块数据的发布节奏不同，<b>各自标注数据日</b>：核心池两融 <b id="crowdAsOf">—</b>（T+1 逐只入库）·
-          全市场两融 <b id="heroMktAsOf">—</b>（交易所汇总，先到）· 期货持仓 <b id="heroDerivAsOf">—</b>（T+0）。
+          份额回答“谁买了多少”，两融回答“谁借了钱在买、谁在做反向”。<br>
+          融资与融券的<b>流量、存量、杠杆水位与行业流向</b>，加上一个把四个维度合成一句话的场景判定。<br>
+          数据日 <b id="mmHeroAsOf">—</b>（交易所汇总，T+1 发布）。
         </p>
       </div>
     </div>
@@ -50,79 +49,6 @@
 </header>
 
 <main class="wrap container" id="main">
-
-  <div class="sec-div">
-    <span class="sd-num">01 / ETF POOL</span>
-    <h2>核心池杠杆与对冲头寸</h2>
-    <p>20 只核心池 ETF 的融资/融券存量、期货主力持仓量，与逐只明细。</p>
-  </div>
-
-  <section class="kpis" id="crowdKpis"></section>
-
-  <section class="takeaway" aria-labelledby="crowdSumLabel">
-    <span class="takeaway-label" id="crowdSumLabel">近 5 个交易日</span>
-    <p id="crowdSummary">加载中…</p>
-    <span class="takeaway-note" id="crowdSummaryNote">—</span>
-  </section>
-
-  <section class="panel">
-    <div class="panel-head">
-      <div>
-        <h2>期货主力持仓量 <span>手</span><em class="h2sub">对冲盘规模</em></h2>
-        <p class="desc">IF / IH / IC / IM 主力合约持仓量，代表对冲盘的总体规模。</p>
-      </div>
-      <div class="asof-chip">数据日 <b id="oiAsOf">—</b></div>
-    </div>
-    <div id="chartOi" class="chart short"></div>
-    <p class="chart-note long"><i style="background:rgba(0,0,102,.18)"></i>
-      <b>怎么看：</b>持仓量上升而基差走贴水＝对冲盘在建仓（空头替代现货），现货的买盘未必是方向性看多；持仓量下降而基差收敛＝对冲在平仓、压力释放。逻辑上，四个品种的持仓结构能区分对冲的是大盘还是小盘：IM（中证1000）持仓抬升最快，说明这轮对冲集中在小盘。</p>
-  </section>
-
-  <section class="panel table-panel">
-    <div class="panel-head">
-      <div>
-        <h2>分 ETF 头寸 <span>按大小盘折叠</span><em class="h2sub">杠杆分布</em></h2>
-        <p class="desc">按<b>大小盘折叠</b>，收起时只显示该组的规模、融资余额与占比合计。展开为逐只明细：融资、融券余额以亿元计，占比各自除以该 ETF 当日规模，最后一列为近 20 日净申购占规模。</p>
-      </div>
-      <div class="asof-chip">数据日 <b id="crowdDate">—</b><span id="crowdCov">—</span></div>
-    </div>
-    <div class="famlist" id="crowdFams"></div>
-    <div class="tbl-foot"><span>数据源：Tushare <code>margin_detail</code>（沪深交易所两融明细）</span></div>
-    <p class="chart-note long" style="margin-top:10px"><i style="background:rgba(199,0,11,.28)"></i>
-      <b>怎么看：</b>「融资/规模」横向比才是有效的——不同 ETF 的规模差十倍，绝对余额没有可比性。这一列显著高于同类的，就是杠杆最拥挤的那只。<b>逻辑：</b>把「融资/规模」与「20日/规模」并排看，能分清这轮申购是杠杆资金还是长钱——两个都高＝杠杆推动，只有后者高＝长钱进场、更扎实。</p>
-  </section>
-
-  <div class="crowd-missing" hidden>
-    <section class="panel"><p class="desc">两融数据尚未生成。运行 <code>python3 scripts/fetch_deriv.py</code> 后重新构建。</p></section>
-  </div>
-
-  <section class="mgrid">
-    <div class="mcard">
-      <span class="num">01 / 怎么用</span>
-      <h3>三个维度交叉</h3>
-      <p><b>融资余额↑ + 份额↑</b>：杠杆资金在追，行情易放大也易反噬。<br>
-         <b>融券余额↑ + 份额↑</b>：有对手在做反向或对冲，申购可能是中性策略。<br>
-         <b>期货持仓↑ + 基差走贴水</b>：对冲盘在建仓，现货买盘未必是方向性看多。</p>
-    </div>
-    <div class="mcard">
-      <span class="num">02 / 数据边界</span>
-      <h3>只覆盖两融标的</h3>
-      <p>仅纳入交易所公布的<b>融资融券标的</b>。核心池 20 只都在名单内，但扩展池的小产品部分不在，因此合计口径只按核心池计算。</p>
-      <p style="margin-top:8px">两融数据同样是 <b>T+1</b> 发布，与份额数据同步更新。</p>
-    </div>
-    <div class="mcard">
-      <span class="num">03 / 已知缺口</span>
-      <h3>缺失的两块</h3>
-      <p><b>期权持仓量</b>：Tushare <code>opt_daily</code> 单次返回上限 15000 行且标的过滤失效，无法按标的可靠聚合，故未纳入。</p>
-      <p style="margin-top:8px"><b>季报前十大持有人</b>：Tushare 无对应接口（<code>top10_holders</code> 仅覆盖股票），只能等基金半年报/年报人工录入。</p>
-    </div>
-  </section>
-
-  <div class="sec-div">
-    <span class="sd-num">02 / MARKET</span>
-    <h2>全市场两融</h2>
-    <p>沪深两市融资与融券的流量、存量与杠杆强度——核心池杠杆读数所处的背景环境。杠杆水平用<b>两融余额 ÷ 全A流通市值</b>，与媒体口径一致。</p>
-  </div>
 
   <section class="panel caliber">
     <details class="calib-fold">
@@ -254,7 +180,7 @@
       </div>
       <div id="chartInd" class="chart mid" role="img" aria-label="分行业融资净买入，当日与前一交易日对比"></div>
       <p class="chart-note long"><i style="background:rgba(199,0,11,.55)"></i>
-        <b>怎么看：</b>看的是<b>行业间的相对流向</b>，不是绝对大小——同一天里谁在被杠杆资金加、谁在被撤。连续多日同向的行业比单日跳动的更有意义。与「核心池明细」的宽基流向对照，可以看出杠杆资金和机构资金是不是在做同一件事。</p>
+        <b>怎么看：</b>看的是<b>行业间的相对流向</b>，不是绝对大小——同一天里谁在被杠杆资金加、谁在被撤。连续多日同向的行业比单日跳动的更有意义。与首页「核心 ETF 明细」的宽基流向对照，可以看出杠杆资金和机构资金是不是在做同一件事。</p>
     </section>
   </div>
 
@@ -287,13 +213,11 @@
     <section class="panel"><p class="desc">两融数据尚未生成。运行 <code>python3 scripts/fetch_margin_ashare.py</code> 后重新构建。</p></section>
   </div>
 
-  <p class="back"><a href="index.html">&#8592; 返回看板</a> &nbsp;·&nbsp; <a href="basis.html">&#8592; 基差与对冲成本</a> &nbsp;·&nbsp; <a href="fomc.html">FOMC 日历</a> &nbsp;·&nbsp; <a href="econ.html">经济数据</a> &nbsp;·&nbsp; <a href="hk.html">港股与南向</a> &nbsp;·&nbsp; <a href="method.html">技术细节</a> &nbsp;·&nbsp; <a href="options.html">期权隐含矩</a> &nbsp;·&nbsp; <a href="scenarios.html">两融场景详解</a></p>
+  <p class="back"><a href="index.html">&#8592; 返回看板</a> &nbsp;·&nbsp; <a href="basis.html">基差与对冲成本</a> &nbsp;·&nbsp; <a href="fomc.html">FOMC 日历</a> &nbsp;·&nbsp; <a href="econ.html">经济数据</a> &nbsp;·&nbsp; <a href="hk.html">港股与南向</a> &nbsp;·&nbsp; <a href="method.html">技术细节</a> &nbsp;·&nbsp; <a href="options.html">期权隐含矩</a> &nbsp;·&nbsp; <a href="scenarios.html">两融场景详解</a></p>
 </main>
 
 </div>
 <script src="assets/vendor/echarts.min.js"></script>
-<script src="data/deriv_data.js"></script>
-<script src="assets/deriv.js"></script>
 <script src="data/margin_ashare_data.js"></script>
 <script src="assets/margin_ashare.js"></script>
 </body>

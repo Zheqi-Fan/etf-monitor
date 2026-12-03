@@ -58,6 +58,7 @@
   set('mmDays', N);
   set('mmAsOf', M.asof || '—');
   set('mmCalibDate', M.asof || '—');
+  set('mmHeroAsOf', M.asof || '—');
 
   /* ---------------- 口径标注（默认折叠，摘要只留最会误导人的几条） ---------------- */
   (function caliber() {
