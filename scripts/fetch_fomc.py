@@ -156,8 +156,11 @@ def parse_rates(html):
 # 宁可模糊也不编造：exact=True 的只有两会（3/5 开幕）、进博会（11/5）、LPR（每月 20 日）。
 from urllib.parse import quote
 
-# 每个会议链到「该类通稿实际发布的地方」：有专用栏目就给栏目，没有就给官方站内搜索
-SRC_CPC = ("人民网 · 中国共产党新闻网", "http://cpc.people.com.cn/")
+# 每个会议链到「该类通稿实际发布的地方」，必须是能落到具体会议/通稿的栏目，不能给网站首页
+SRC_PBSC = ("人民网 · 二十届中央政治局会议（资料中心）",
+            "https://cpc.people.com.cn/GB/64162/448478/index.html")
+SRC_PLEN = ("人民网 · 中央委员会全体会议（资料中心）",
+            "https://cpc.people.com.cn/GB/64162/448263/index.html")
 SRC_NPC = ("中国人大网", "http://www.npc.gov.cn/npc/index.html")
 SRC_PBC = ("人民银行 · 贷款市场报价利率(LPR)",
            "http://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125440/3876551/index.html")
@@ -181,7 +184,7 @@ CHINA_RULES = [
      "what": "亚洲一体化与开放表态，常伴随外资预期变化",
      "note": "近年均在 3 月下旬（2024：3/26~29，2025：3/25~28）"},
     {"name": "政治局会议（分析经济）", "m": 4, "xun": (3, 3), "dur": 1, "exact": False, "type": "定调", "weight": 4,
-     "src": SRC_CPC,
+     "src": SRC_PBSC,
      "what": "一季度经济定调，判断政策是否需要加码",
      "note": "近年均在 4 月下旬（2024：4/30，2025：4/25）"},
     {"name": "陆家嘴论坛", "m": 6, "xun": (2, 2), "dur": 2, "exact": False, "type": "监管", "weight": 3,
@@ -189,7 +192,7 @@ CHINA_RULES = [
      "what": "央行／金融监管总局／证监会高层同台，常有金融开放与监管口径的增量信息",
      "note": "近年均在 6 月中下旬（2024：6/19~20，2025：6/18~19，2026：6/17~18）"},
     {"name": "政治局会议（分析经济）", "m": 7, "xun": (3, 3), "dur": 1, "exact": False, "type": "定调", "weight": 4,
-     "src": SRC_CPC,
+     "src": SRC_PBSC,
      "what": "年中定调，部署下半年；对地产、地方债的表述变化最受关注",
      "note": "近年均在 7 月下旬（2024：7/30，2025：7/30）"},
     {"name": "中国国际进口博览会", "m": 11, "day": 5, "dur": 6, "exact": True, "type": "对外", "weight": 2,
@@ -197,7 +200,7 @@ CHINA_RULES = [
      "what": "对外开放与采购承诺，领导人讲话常涉关税与准入",
      "note": "每年 11 月 5~10 日，上海，日期固定"},
     {"name": "政治局会议（分析经济）", "m": 12, "xun": (1, 1), "dur": 1, "exact": False, "type": "定调", "weight": 4,
-     "src": SRC_CPC,
+     "src": SRC_PBSC,
      "what": "为中央经济工作会议定调，可提前判断次年政策力度",
      "note": "近年多在 12 月上旬（2024：12/9）"},
     {"name": "中央经济工作会议", "m": 12, "xun": (2, 2), "dur": 2, "exact": False, "type": "定调", "weight": 5,
@@ -216,7 +219,7 @@ CHINA_RULES = [
 
 CHINA_IRREGULAR = [
     {"name": "中央全会（三中／四中全会）", "last": "2025-10-20", "cycle": "约每年 1 次，不定期",
-     "src": SRC_CPC,
+     "src": SRC_PLEN,
      "what": "三中全会定改革、四中全会定五年规划建议；会议前后的政策预期往往比会议本身更能驱动市场"},
     {"name": "中央金融工作会议", "last": "2023-10-30", "cycle": "约五年一次",
      "src": SRC_GOV,
