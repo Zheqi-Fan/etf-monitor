@@ -43,13 +43,10 @@
   const N = dates.length;
   const M = D.meta || {};
   const I = D.index || {}, R = D.rz || {}, R2 = D.ratio || {}, RQ = D.rq || {}, T = D.total || {};
-  // 融券断点（转融券暂停）之后的样本，用于分位数
-  const rqFrom = RQ.regime_from || '2025-01-01';
-  const rqIdx = dates.map((d, k) => (d >= rqFrom ? k : -1)).filter(k => k >= 0);
-  const rqBalPct = v => {
-    const a = rqIdx.map(k => RQ.bal[k]).filter(x => x != null);
-    return (!a.length || v == null) ? null : Math.round(a.filter(x => x < v).length / a.length * 100);
-  };
+  // 分位数与样本区间由 Python 侧一次算好（meta.pct），保证「数值」和「标注的区间」同源
+  const P = M.pct || {};
+  const pctOf = (k, arr, v) => (P[k] && P[k].p != null) ? P[k].p : pctile(arr, v);
+  const winOf = k => (P[k] && P[k].from) ? `${P[k].from}→${P[k].to}` : '';
 
   /* ---------------- 头部 ---------------- */
   // 本模块并入「拥挤度与头寸」页后，头部 id 可能缺席，逐个判空
@@ -96,13 +93,17 @@
         sub: `融资 ${num(lastVal(bal), 0, false)} + 融券 ${num(lastVal(RQ.bal), 0, false)}`,
         noSign: true, color: BLUE },
       { label: '融资净买入', v: nv, unit: '亿元',
-        sub: `当日流量 · ${pctile(net, nv)} 分位`, color: (nv || 0) >= 0 ? RED : GREEN },
+        sub: `当日流量 · ${pctOf('net', net, nv)} 分位`, period: winOf('net'),
+        color: (nv || 0) >= 0 ? RED : GREEN },
       { label: '净买入 / 成交额', v: lastVal(nover), unit: '%',
-        sub: `相对化 · ${pctile(nover, lastVal(nover))} 分位`, noSign: true, color: RED },
+        sub: `相对化 · ${pctOf('net_over_turnover', nover, lastVal(nover))} 分位`,
+        period: winOf('net_over_turnover'), noSign: true, color: RED },
       { label: '两融 / 流通市值', v: lastVal(rmv), unit: '%',
-        sub: `杠杆水位 · ${pctile(rmv, lastVal(rmv))} 分位`, noSign: true, color: GOLD },
+        sub: `杠杆水位 · ${pctOf('total_over_mv', rmv, lastVal(rmv))} 分位`,
+        period: winOf('total_over_mv'), noSign: true, color: GOLD },
       { label: '融券余额', v: rqv, unit: '亿元',
-        sub: `空头存量 · 25 年以来 ${rqBalPct(rqv) === null ? '—' : rqBalPct(rqv) + ' 分位'}`, noSign: true, color: GREEN },
+        sub: `空头存量 · ${pctOf('rq_bal', rqb, rqv) == null ? '—' : pctOf('rq_bal', rqb, rqv) + ' 分位'}`,
+        period: winOf('rq_bal'), noSign: true, color: GREEN },
     ];
     kp.innerHTML = items.map(k => `
       <div class="kpi" style="border-top:2px solid ${k.color}">
@@ -110,6 +111,7 @@
         <div class="v">${k.v === null || k.v === undefined ? '—'
           : (k.noSign ? k.v.toFixed(2) : num(k.v, 2))}<small>${k.unit}</small></div>
         <div class="sub"><span>${k.sub}</span></div>
+        ${k.period ? `<div class="period">分位区间 ${k.period}</div>` : ''}
       </div>`).join('');
   })();
 
@@ -131,8 +133,7 @@
     charts.push(c);
     return c;
   }
-  // 默认 3 年：1 年窗口看不到比率的完整区间（全样本 1.55~2.46%），
-  // 会把「现在 2.0% 处在什么位置」这个最关键的信息裁掉
+  // 默认 1 年；比率图要看完整区间请点「全部」（全样本 1.55~2.46%）
   // z：底部滑块当前的百分比窗口；null 表示还没拖过，回落到 state.range 的预设
   const state = { idx: 'sh', range: '1y', ma: 'ma20', z: null };
   const extraTimeCharts = [];   // 后建的时间轴图，稍后一起挂到联动组
@@ -241,7 +242,7 @@
     const net5 = sumN(net, 5), rq20 = sumN(rq, 20);
     const pxA = px[i - 5], pxB = px[i];
     const idx5 = (pxA && pxB) ? (pxB / pxA - 1) * 100 : null;
-    const pos = pctile(rmv, rmv[i]);
+    const pos = pctOf('total_over_mv', rmv, rmv[i]);
     if (net5 == null || idx5 == null) return;
 
     const up = net5 > 0, pxUp = idx5 > 0, shortUp = rq20 != null && rq20 > 0;
@@ -276,8 +277,9 @@
       todo = '防守格局；等净买入与指数同时转正再谈进攻。';
     }
 
-    const chip = (label, val, cls) =>
-      `<div class="sc-cell"><label>${label}</label><b class="${cls || ''}">${val}</b></div>`;
+    const chip = (label, val, cls, note) =>
+      `<div class="sc-cell"><label>${label}</label><b class="${cls || ''}">${val}</b>`
+      + (note ? `<i>${note}</i>` : '') + '</div>';
 
     box.innerHTML = `
       <div class="sc-main">
@@ -290,7 +292,8 @@
         ${chip('价格 · 指数 5 日', (idx5 > 0 ? '+' : '') + idx5.toFixed(2) + '%', pxUp ? 'pos' : 'neg')}
         ${chip('融券 · 20 日净卖出', rq20 == null ? '—' : (rq20 > 0 ? '+' : '') + rq20.toFixed(2) + ' 亿股',
           shortUp ? 'neg' : 'pos')}
-        ${chip('位置 · 杠杆水位', pos == null ? '—' : pos + ' 分位', pos >= 70 ? 'warn' : '')}
+        ${chip('位置 · 杠杆水位', pos == null ? '—' : pos + ' 分位', pos >= 70 ? 'warn' : '',
+          pos == null ? '' : '分位区间 ' + winOf('total_over_mv'))}
       </div>
       <p class="sc-todo"><b>怎么做：</b>${todo}</p>`;
   })();

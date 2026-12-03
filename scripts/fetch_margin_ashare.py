@@ -6,10 +6,10 @@
      已用恒等式校验：rzye_t ≈ rzye_{t-1} + (rzmre − rzche)，偏差 0.002%~0.02%
      （残差来自转融通与担保物口径，不影响趋势）
   3) A股成交额 = index_daily 000001.SH amount + 399106.SZ amount（与主看板同口径）
-  4) 全A流通市值 = daily_basic 逐日 circ_mv 求和（万元 → 万亿）
-     注意：没有全 A 指数的 index_dailybasic（000985、000902 均无数据），
-     深证综指 399106 也不在 index_dailybasic 里，所以只能逐股汇总。
-     单日 1 次调用（约 5,650 只），按日缓存后可增量。
+  4) 全A流通市值 = daily_info 板块汇总（SH_A + SH_STAR + SZ_MAIN + SZ_GEM，亿元）
+     一次调用覆盖约 300 个交易日，比逐股 daily_basic 汇总快两个数量级。
+     已与逐股汇总交叉验证：2026-12-02 差 0.24 万亿（正好是 daily_info 不含的北交所）。
+     2021 年之前该口径系统性偏低 16%~21%，故杠杆率只从 MV_START(2022) 起接。
   5) 分行业融资净买入 = margin_detail 逐股 (rzmre − rzche)，按 stock_basic.industry 汇总
      只保留能匹配到 stock_basic 的标的（自动剔除 ETF / 基金 / 可转债）
 
@@ -52,7 +52,12 @@ BASIC_CSV = os.path.join(RAW, "stock_basic.csv")
 MVINFO_CSV = os.path.join(RAW, "ashare_float_mv_info.csv")
 A_BOARDS = ("SH_A", "SH_STAR", "SZ_MAIN", "SZ_GEM")
 
-START = "20220101"
+# 两融/指数：Tushare 最早可得 2012-01（再往前返回空），分位数用这段全部可得样本
+START = "20120101"
+# 全A流通市值：daily_info 板块汇总在 2021 年之前系统性偏低 16%~21%
+# （实测 2020-06 板块汇总 41.4 万亿 vs 逐股 49.3 万亿，2021-06 起偏差收窄到 0.3%），
+# 因此杠杆率分母只用 2022 起的可信区间，不往前接。
+MV_START = "20220101"
 EXCHANGES = ["SSE", "SZSE", "BSE"]
 IDX_CODES = [("000001.SH", "上证综指"), ("000300.SH", "沪深300"), ("399106.SZ", "深证综指")]
 
@@ -181,7 +186,7 @@ def fetch_ashare_float_mv():
     """
     old = pd.read_csv(MVINFO_CSV) if os.path.exists(MVINFO_CSV) else pd.DataFrame(columns=["date", "float_mv"])
     have = set(old["date"].astype(str)) if len(old) else set()
-    cal = ts._query("trade_cal", {"exchange": "SSE", "start_date": START,
+    cal = ts._query("trade_cal", {"exchange": "SSE", "start_date": MV_START,
                                   "end_date": datetime.now().strftime("%Y%m%d"), "is_open": "1"}, "cal_date")
     opens = sorted(cal["cal_date"].astype(str))
     iso = lambda d: f"{d[:4]}-{d[4:6]}-{d[6:]}"
@@ -475,6 +480,43 @@ def main():
         calib_buy = ("融资买入额/A股成交额：分子含 ETF/LOF 的融资买入，分母只含股票成交额，"
                      "指标系统性偏高，宜看趋势与分位")
 
+    # ---- 分位数：一律用该指标的「全部可得样本」，并把区间写进数据，页面直接标注 ----
+    def _pct(series, restrict_from=None):
+        """{p, from, to, n}：p＝当前值在可得样本中严格小于它的占比（百分位）。"""
+        cur = next((v for v in reversed(series) if v is not None), None)
+        pairs = [(dates[i], v) for i, v in enumerate(series)
+                 if v is not None and (restrict_from is None or dates[i] >= restrict_from)]
+        if cur is None or not pairs:
+            return None
+        vals = [v for _, v in pairs]
+        return {"p": round(sum(1 for v in vals if v < cur) / len(vals) * 100),
+                "from": pairs[0][0][:7], "to": pairs[-1][0][:7], "n": len(pairs)}
+
+    pct = {
+        "bal": _pct(bal),
+        "total_bal": _pct(total_bal),
+        "net": _pct(net),
+        "net_over_turnover": _pct(net_over_turnover),
+        "buy_over_turnover": _pct(ratio_buy),
+        "total_over_mv": _pct(ratio_tot),
+        "rq_bal": _pct(rq_bal, restrict_from=RQ_REGIME_FROM),
+    }
+
+    def _win(k):
+        v = pct.get(k)
+        return f"{v['from']} 至 {v['to']}（{v['n']} 个交易日）" if v else "—"
+
+    calib_pct = (
+        "分位数一律用该指标的「全部可得样本」，不截窗口；区间随数据自动标注："
+        f"净买入与成交额类为 {_win('net')}，"
+        f"杠杆率为 {_win('total_over_mv')}（流通市值口径 2021 年前系统性偏低 16%~21%，不往前接），"
+        f"融券为 {_win('rq_bal')}（转融券暂停后）"
+    )
+    calib_abs = (
+        f"绝对量的分位含规模扩张：融资余额从 2012-01 的 {bal[0]:,.0f} 亿长到现在的 {bal[-1]:,.0f} 亿，"
+        "同样的净买入额在今天更容易排到高分位。跨期比较请以「净买入/成交额」为准"
+    )
+
     doc = {
         "meta": {
             "generated_at": f"{datetime.now():%Y-%m-%d %H:%M}",
@@ -482,7 +524,7 @@ def main():
             "sources": {
                 "margin": "Tushare margin（SSE+SZSE+BSE 合计）",
                 "index": "Tushare index_daily（000001.SH / 000300.SH / 399106.SZ）",
-                "float_mv": "Tushare daily_basic 逐日 circ_mv 汇总",
+                "float_mv": "Tushare daily_info 板块汇总（SH_A+SH_STAR+SZ_MAIN+SZ_GEM）",
                 "industry": "Tushare margin_detail + stock_basic.industry",
             },
             "caliber": [
@@ -505,7 +547,10 @@ def main():
                 "净买入/成交额＝当日融资净买入 ÷ A股成交额，用于跨时间相对比较"
                 "（同样 100 亿净买入，在两万亿和八千亿的成交额里意义完全不同）",
                 "分行业＝逐股 (rzmre−rzche)，仅保留能匹配 stock_basic 的标的，自动剔除 ETF/基金/转债",
+                calib_pct,
+                calib_abs,
             ],
+            "pct": pct,
             "etf_share": etf_share,
             "net_quality": net_q,
             "unavailable": [
