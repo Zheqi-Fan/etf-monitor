@@ -35,8 +35,19 @@ def _query(api_name, params, fields=""):
     payload = {"api_name": api_name, "token": config.TUSHARE_TOKEN, "params": params, "fields": fields}
     last = None
     for attempt in range(_RL_RETRIES + 1):
-        r = requests.post(config.TUSHARE_URL, json=payload, timeout=25)
-        j = r.json()
+        # 网络层异常（读超时 / 连接重置）也要重试：网关偶发抽风会直接打断
+        # 整条管线（fetch_deriv 全程 4~9 分钟，一次超时全部白跑）。
+        try:
+            r = requests.post(config.TUSHARE_URL, json=payload, timeout=30)
+            j = r.json()
+        except Exception as ex:
+            last = f"{api_name}: 网络异常 {type(ex).__name__}"
+            if attempt < _RL_RETRIES:
+                wait = _RL_BASE * (2 ** attempt)
+                print(f"   [TS {api_name}] {type(ex).__name__}，{wait:.0f}s 后重试 ({attempt + 1}/{_RL_RETRIES})")
+                time.sleep(wait)
+                continue
+            raise RuntimeError(last)
         code = j.get("code")
         if code == 0:
             data = j.get("data") or {}

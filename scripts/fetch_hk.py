@@ -203,8 +203,9 @@ def fetch_ah():
     """
     try:
         d = json.loads(_get(EM_QUOTE, referer="https://quote.eastmoney.com/", tries=5)).get("data") or {}
-        if not d or d.get("f43") in (None, "-"):
-            raise RuntimeError("空数据")
+        # f43 在盘前/无报价时返回 0，必须当成无效值——曾经把 0 当价格写进过历史快照
+        if not d or d.get("f43") in (None, "-") or float(d["f43"]) <= 0:
+            raise RuntimeError(f"无效报价 f43={d.get('f43') if d else 'None'}")
         scale = 10 ** int(d.get("f59") or 2)
         px = round(d["f43"] / scale, 2)
         chg = round((d.get("f170") or 0) / 100, 2)
@@ -239,7 +240,7 @@ def record_ah(px, at, live=True):
     返回 CSV 里的总条数；实时抓取失败（live=False）时不写入，但仍要报出
     已累计的天数，否则页面会把「拿不到今天的值」误显示成「一条都没有」。
     """
-    if px is None or not at:
+    if px is None or not at or px <= 0:
         return _count_ah()
     if not live:
         return _count_ah()
