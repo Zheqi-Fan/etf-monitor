@@ -109,7 +109,7 @@
   // 默认 3 年：1 年窗口看不到比率的完整区间（全样本 1.55~2.46%），
   // 会把「现在 2.0% 处在什么位置」这个最关键的信息裁掉
   // z：底部滑块当前的百分比窗口；null 表示还没拖过，回落到 state.range 的预设
-  const state = { idx: 'sh', range: '3y', ma: 'ma5', z: null };
+  const state = { idx: 'sh', range: '3y', ma: 'ma20', z: null };
   const SPAN = { '1y': 244, '3y': 732, 'all': null };
   function rangeZoom() {
     const span = SPAN[state.range];
