@@ -174,7 +174,8 @@
   })();
 
   /* ---------------- shared ---------------- */
-  const state = { range: '1y', events: false, tier: 'core', sort: { key: 'flow20', dir: -1 }, openFams: new Set() };
+  const state = { range: '1y', events: false, tier: 'core', sort: { key: 'flow20', dir: -1 },
+    openFams: new Set(), turnIdx: 'sh' };
 
   function startIndex(range) {
     if (range === 'all') return 0;
@@ -435,6 +436,11 @@
   })();
 
   const turnChart = mk($('#chartTurnover'), {});
+  // 成交额图叠加的指数：与两融页同一套「雾蓝 = 指数」的视觉约定
+  const IDX_LINE = '#5f6fa0';
+  const idxName = () => (state.turnIdx === 'hs300' ? '沪深300' : '上证综指');
+  const idxArr = () => (state.turnIdx === 'hs300' ? (D.hs300 || []) : (D.sh || []));
+
   function renderTurnover() {
     const wide = window.innerWidth >= 720;
     const i0 = startIndex(state.range);
@@ -451,10 +457,10 @@
 
     turnChart.setOption({
       animation: false,
-      grid: [{ left: 62, right: 26, top: 46, bottom: 54 }],
+      grid: [{ left: 62, right: 62, top: 46, bottom: 54 }],
       legend: {
         top: 4, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 18, textStyle: chartText,
-        data: ['单日成交额', '20 日均值']
+        data: ['单日成交额', idxName()]
       },
       tooltip: {
         trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(0,6,40,.04)' } },
@@ -465,6 +471,7 @@
           const i = D.dates.indexOf(d);
           const v = D.turnover[i], m = ma20[i], dv = dTurn[i];
           const rel = (v != null && m) ? (v / m - 1) * 100 : null;
+          const iv = idxArr()[i];
           const row = (n, t, c) => `<div style="display:flex;justify-content:space-between;gap:26px;line-height:1.9">
               <span style="color:#b9bfd6">${n}</span><b style="font-family:monospace;color:${c || '#e9ecf5'}">${t}</b></div>`;
           return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:6px">${d}</div>`
@@ -473,7 +480,8 @@
                 dv == null ? null : (dv >= 0 ? '#ffb9c2' : '#8fe0c5'))
             + row('20 日均值', m == null ? '—' : num(m, 0, false) + ' 亿')
             + (rel == null ? '' : row('相对均值', (rel > 0 ? '+' : '') + rel.toFixed(1) + '%',
-                rel >= 0 ? '#ffb9c2' : '#8fe0c5'));
+                rel >= 0 ? '#ffb9c2' : '#8fe0c5'))
+            + row(idxName(), iv == null ? '—' : iv.toFixed(2));
         }
       },
       xAxis: [{
@@ -485,6 +493,11 @@
         type: 'value', name: '成交额（亿元）', nameLocation: 'end', nameGap: 10,
         nameTextStyle: { ...chartText, fontSize: 10, color: '#a0a7b4', align: 'left' },
         splitLine: { lineStyle: { color: '#eef0f3' } }, axisLabel: chartText,
+        axisLine: { show: false }, axisTick: { show: false }
+      }, {
+        type: 'value', name: '点', position: 'right', scale: true,
+        nameTextStyle: { ...chartText, fontSize: 10, color: IDX_LINE },
+        splitLine: { show: false }, axisLabel: { ...chartText, fontSize: 10.5, color: IDX_LINE },
         axisLine: { show: false }, axisTick: { show: false }
       }],
       dataZoom: [
@@ -501,12 +514,12 @@
           itemStyle: { color: p => colors[p.dataIndex], borderRadius: [1, 1, 0, 0] }
         },
         {
-          name: '20 日均值', type: 'line', data: ma,
+          name: idxName(), type: 'line', yAxisIndex: 1, data: slice(idxArr(), i0),
           symbol: 'none', z: 6, connectNulls: false,
-          lineStyle: { width: 2.2, color: BLUE },
+          lineStyle: { width: 1.7, color: IDX_LINE },
           endLabel: {
-            show: true, distance: 6, fontSize: 11, fontWeight: 600, color: BLUE,
-            fontFamily: 'monospace', formatter: p => p.value == null ? '' : num(p.value, 0, false)
+            show: true, distance: 6, fontSize: 10.5, color: IDX_LINE,
+            fontFamily: 'monospace', formatter: p => p.value == null ? '' : p.value.toFixed(0)
           }
         }
       ]
@@ -697,6 +710,10 @@
     renderMain(); renderTurnover(); plSetRange();
   }));
   $('#evtToggle').addEventListener('change', e => { state.events = e.target.checked; renderMain(); });
+  $$('#turnIdxSeg button').forEach(b => b.addEventListener('click', () => {
+    $$('#turnIdxSeg button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on'); state.turnIdx = b.dataset.i; renderTurnover();
+  }));
 
   /* ---------------- events ---------------- */
   $('#evtList').innerHTML = D.meta.events.map(e =>

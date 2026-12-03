@@ -164,8 +164,6 @@
       ? ` <em class="${C.n_etf < C.expect ? 'warn' : ''}">${C.n_etf}/${C.expect} 只</em>` : '';
     const setHtml = (id, v) => { const e = $(id); if (e) e.innerHTML = v; };
     set('#crowdDate', C.asof);
-    set('#marginAsOf', C.asof);
-    setHtml('#marginCov', cov || '—');
     setHtml('#crowdCov', cov || '—');
     set('#oiAsOf', derivAsOf);
     set('#heroMktAsOf', mktAsOf);
@@ -230,15 +228,22 @@
       if (note) note.textContent = `${C.dates[j]} → ${C.dates[i]} · T+1 口径`;
     })();
 
+    // 核心池的「余额绝对值」信息量很低（207 亿 vs 全市场 22,023 亿），
+    // 换成三个可以横向比较的比率 + 一个对冲盘规模
     const kp = $('#crowdKpis');
     if (kp) {
+      const etfs = C.etfs || [];
+      const sumAum = etfs.reduce((a, x) => a + (x.aum || 0), 0);
+      const sumRq = etfs.reduce((a, x) => a + (x.rq || 0), 0);
+      const rqPct = sumAum ? sumRq / sumAum * 100 : null;
+      const szPct = sumAum
+        ? etfs.reduce((a, x) => a + ((x.f20pct || 0) * (x.aum || 0)) / 100, 0) / sumAum * 100
+        : null;
       const items = [
-        { label: '核心池融资余额', v: rz, unit: '亿', sub: '杠杆多头存量', color: RED },
-        { label: '融资余额 / 核心池规模', v: pct, unit: '%', sub: '越高越拥挤', color: RED },
-        { label: '核心池融券余额', v: rq, unit: '亿', sub: '反向/对冲存量', color: GREEN },
+        { label: '融资余额 / 核心池规模', v: pct, unit: '%', sub: '杠杆多头占盘子 · 越高越拥挤', color: RED },
+        { label: '融券余额 / 核心池规模', v: rqPct, unit: '%', sub: '反向盘占盘子', color: GREEN },
+        { label: '20 日净申购 / 核心池规模', v: szPct, unit: '%', sub: '长钱进场强度', color: '#5b7cc4' },
         { label: '期货主力持仓量', v: oiTotal, unit: '手', sub: '4 品种合计，对冲盘规模', color: BLUE },
-        { label: '核心池两融合计', v: (rz == null || rq == null) ? null : rz + rq, unit: '亿',
-          sub: '融资＋融券存量', color: '#5b7cc4' },
       ];
       kp.innerHTML = items.map(k => `
         <div class="kpi" style="border-top:2px solid ${k.color}">
@@ -247,30 +252,6 @@
           <div class="sub"><span>${k.sub}</span></div>
         </div>`).join('');
     }
-
-    // 融资/融券余额 + 占比
-    const c1 = mk('#chartMargin', {
-      animation: false,
-      grid: { left: 58, right: 62, top: 34, bottom: 30 },
-      legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 14, textStyle: text,
-        data: ['融资余额', '融券余额', '融资余额/规模'] },
-      tooltip: tipBase,
-      xAxis: axisX(C.dates),
-      yAxis: [
-        { ...axisY('亿元'), splitLine: { lineStyle: { color: '#eef0f3' } } },
-        { ...axisY('占规模 %'), position: 'right', splitLine: { show: false } },
-      ],
-      series: [
-        { name: '融资余额', type: 'line', data: C.rz, symbol: 'none', yAxisIndex: 0,
-          lineStyle: { width: 1.8, color: RED },
-          areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(196,38,44,.20)' }, { offset: 1, color: 'rgba(196,38,44,0)' }]) } },
-        { name: '融券余额', type: 'line', data: C.rq, symbol: 'none', yAxisIndex: 0,
-          lineStyle: { width: 1.4, color: GREEN } },
-        { name: '融资余额/规模', type: 'line', data: C.rz_pct, symbol: 'none', yAxisIndex: 1,
-          lineStyle: { width: 1.3, color: BLUE, type: 'dashed' } },
-      ],
-    });
 
     // 期货持仓量
     mk('#chartOi', {
@@ -423,10 +404,17 @@
       drawMkt();
     }
 
-    // 分 ETF 表
-    const tb = $('#crowdTable tbody');
-    if (tb) {
-      tb.innerHTML = (C.etfs || []).map(x => `<tr>
+    // 分 ETF 头寸：按大小盘折叠，默认收起（20 行平铺太占篇幅）
+    const box = $('#crowdFams');
+    if (box) {
+      const BUCKETS = [
+        { key: 'large', name: '大盘', note: '沪深300 · 上证50 · 中证A500',
+          fams: ['沪深300', '上证50', '中证A500'] },
+        { key: 'small', name: '中小盘', note: '中证500 · 中证1000 · 中证2000 · 创业板 · 科创50',
+          fams: ['中证500', '中证1000', '中证2000', '创业板', '科创50'] },
+      ];
+      const rows = C.etfs || [];
+      const rowHtml = x => `<tr>
         <td><span class="code">${x.code}</span></td>
         <td><span class="etf-name">${x.name}</span></td>
         <td class="num">${num(x.aum, 0, false)}</td>
@@ -435,7 +423,50 @@
         <td class="num ${cls(x.rq)}">${num(x.rq, 2, false)}</td>
         <td class="num">${x.rq && x.aum ? (x.rq / x.aum * 100).toFixed(2) + '%' : '—'}</td>
         <td class="num ${cls(x.f20pct)}">${x.f20pct === null ? '—' : num(x.f20pct, 1) + '%'}</td>
-      </tr>`).join('');
+      </tr>`;
+
+      box.innerHTML = BUCKETS.map(b => {
+        const xs = rows.filter(x => b.fams.includes(x.family))
+          .sort((p, q) => (q.rz || 0) - (p.rz || 0));
+        if (!xs.length) return '';
+        const aum = xs.reduce((a, x) => a + (x.aum || 0), 0);
+        const rz = xs.reduce((a, x) => a + (x.rz || 0), 0);
+        const rq = xs.reduce((a, x) => a + (x.rq || 0), 0);
+        const pct = aum ? rz / aum * 100 : null;
+        return `<div class="fam" data-b="${b.key}">
+          <button class="fam-head" type="button" aria-expanded="false">
+            <span class="fam-title"><span class="fam-caret">&#9660;</span>${b.name}
+              <em>${b.note}</em><em>${xs.length} 只</em></span>
+            <span class="fam-metrics">
+              <span class="fam-cell"><label>规模</label><b>${num(aum, 0, false)}</b></span>
+              <span class="fam-cell"><label>融资余额</label><b>${num(rz, 1, false)}</b></span>
+              <span class="fam-cell"><label>融资/规模</label><b class="${pct >= 2 ? 'hi' : ''}">${pct === null ? '—' : pct.toFixed(2) + '%'}</b></span>
+              <span class="fam-cell"><label>融券余额</label><b>${num(rq, 2, false)}</b></span>
+            </span>
+          </button>
+          <div class="fam-body" hidden>
+            <div class="table-wrap">
+              <table>
+                <thead><tr>
+                  <th>代码</th><th>名称</th><th>规模</th><th>融资余额</th>
+                  <th>融资/规模</th><th>融券余额</th><th>融券/规模</th><th>20日/规模</th>
+                </tr></thead>
+                <tbody>${xs.map(rowHtml).join('')}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+
+      box.addEventListener('click', e => {
+        const head = e.target.closest('.fam-head');
+        if (!head) return;
+        const f = head.parentElement;
+        const open = f.classList.toggle('open');
+        head.setAttribute('aria-expanded', open ? 'true' : 'false');
+        const body = f.querySelector('.fam-body');
+        if (body) body.hidden = !open;
+      });
     }
   }
 

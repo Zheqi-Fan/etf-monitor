@@ -516,6 +516,7 @@ def compute():
         return df.set_index("date").reindex(cal)
 
     hs300 = load_idx("000300")["close"]
+    sh_close = load_idx("000001")["close"]          # 上证综指点位，成交额图叠加用
     sh = load_idx("000001")["amount"].fillna(0)
     sz = load_idx("399106")["amount"].fillna(0)
     turnover = (sh + sz) / 1e8
@@ -661,6 +662,7 @@ def compute():
         },
         "dates": dates,
         "hs300": [r(x, 2) for x in cut(hs300)],
+        "sh": [r(x, 2) for x in cut(sh_close)],
         "turnover": [r(x, 0) for x in cut(turnover)],
         "premium": [r(x, 0) for x in cut(prem)],
         "coverage": [r(x * 100, 1) for x in cut(cover)],

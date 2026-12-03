@@ -193,10 +193,16 @@
     <section class="panel">
       <div class="panel-head">
         <div><h2>两市成交额 <span>亿元</span></h2>
-        <p class="desc">量能决定资金流的“含金量”：同样的净申购，在三万亿和八千亿的盘子里意义完全不同。柱＝单日成交额，<b>红＝高于 20 日均值（放量）、绿＝低于（缩量）</b>；线＝20 日均值。<span id="turnNow">—</span></p></div>
+        <p class="desc">量能决定资金流的“含金量”：同样的净申购，在三万亿和八千亿的盘子里意义完全不同。柱＝单日成交额，<b>红＝高于 20 日均值（放量）、绿＝低于（缩量）</b>；线＝指数（右轴）。<span id="turnNow">—</span></p></div>
+        <div class="controls">
+          <div class="seg" id="turnIdxSeg">
+            <button data-i="sh" class="on">上证综指</button>
+            <button data-i="hs300">沪深300</button>
+          </div>
+        </div>
       </div>
-      <div id="chartTurnover" class="chart mid" role="img" aria-label="两市成交额：柱为单日成交额（红放量绿缩量），线为20日均值"></div>
-      <div class="chart-note"><i style="background:rgba(199,0,11,.45)"></i>红色柱＝放量交易日，绿色柱＝缩量交易日；深蓝实线为 20 日均值。悬停可看当日环比与相对均值的偏离。拖动底部滑块或点右上角按钮切换区间。</div>
+      <div id="chartTurnover" class="chart mid" role="img" aria-label="两市成交额：柱为单日成交额（红放量绿缩量），线为指数"></div>
+      <div class="chart-note"><i style="background:rgba(199,0,11,.45)"></i>红色柱＝放量交易日，绿色柱＝缩量交易日（以 20 日均值为界）；雾蓝线为指数（右轴）。悬停可看当日环比、相对均值的偏离与指数点位。拖动底部滑块或点右上角按钮切换区间。</div>
     </section>
   </div>
 

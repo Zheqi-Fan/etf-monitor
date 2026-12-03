@@ -68,19 +68,6 @@
   <section class="panel">
     <div class="panel-head">
       <div>
-        <h2>核心池融资 / 融券余额 <span>合计</span></h2>
-        <p class="desc">融资余额＝借钱做多的存量，融券余额＝借券做空的存量。虚线为融资余额占核心池规模的百分比（右轴）。</p>
-      </div>
-      <div class="asof-chip">数据日 <b id="marginAsOf">—</b><span id="marginCov">—</span></div>
-    </div>
-    <div id="chartMargin" class="chart"></div>
-    <p class="chart-note long"><i style="background:rgba(199,0,11,.28)"></i>
-      <b>怎么看：</b>红线（融资）与绿线（融券）同向抬升＝多空都在加杠杆，是分歧放大；红线独涨而绿线不动＝单边加多。虚线把融资余额除以核心池规模，剔除规模增长的影响——<b>只有虚线抬升才说明杠杆在变拥挤</b>，红线抬升可能只是盘子变大了。逻辑上，融资盘是趋势的放大器：涨时助涨、跌时被动平仓，所以它是回撤深度的先行指标。</p>
-  </section>
-
-  <section class="panel">
-    <div class="panel-head">
-      <div>
         <h2>期货主力持仓量 <span>手</span></h2>
         <p class="desc">IF / IH / IC / IM 主力合约持仓量，代表对冲盘的总体规模。</p>
       </div>
@@ -94,20 +81,12 @@
   <section class="panel table-panel">
     <div class="panel-head">
       <div>
-        <h2>分 ETF 头寸</h2>
-        <p class="desc">融资、融券余额以亿元计；占比各自除以该 ETF 当日规模。最后一列为近 20 日净申购占规模，便于和杠杆资金对照。</p>
+        <h2>分 ETF 头寸 <span>按大小盘折叠</span></h2>
+        <p class="desc">按<b>大小盘折叠</b>，收起时只显示该组的规模、融资余额与占比合计。展开为逐只明细：融资、融券余额以亿元计，占比各自除以该 ETF 当日规模，最后一列为近 20 日净申购占规模。</p>
       </div>
       <div class="asof-chip">数据日 <b id="crowdDate">—</b><span id="crowdCov">—</span></div>
     </div>
-    <div class="table-wrap">
-      <table id="crowdTable">
-        <thead><tr>
-          <th>代码</th><th>名称</th><th>规模</th><th>融资余额</th>
-          <th>融资/规模</th><th>融券余额</th><th>融券/规模</th><th>20日/规模</th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
+    <div class="famlist" id="crowdFams"></div>
     <div class="tbl-foot"><span>数据源：Tushare <code>margin_detail</code>（沪深交易所两融明细）</span></div>
     <p class="chart-note long" style="margin-top:10px"><i style="background:rgba(199,0,11,.28)"></i>
       <b>怎么看：</b>「融资/规模」横向比才是有效的——不同 ETF 的规模差十倍，绝对余额没有可比性。这一列显著高于同类的，就是杠杆最拥挤的那只。<b>逻辑：</b>把「融资/规模」与「20日/规模」并排看，能分清这轮申购是杠杆资金还是长钱——两个都高＝杠杆推动，只有后者高＝长钱进场、更扎实。</p>
