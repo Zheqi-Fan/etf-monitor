@@ -1,7 +1,32 @@
 {
- "generated_at": "2026-12-02 09:35",
+ "generated_at": "2026-12-03 09:02",
  "min_score": 6,
  "items": [
+  {
+   "date": "2026-12-03",
+   "time": "08:34",
+   "title": "昨日ETF资金整体净流出33.04亿元",
+   "url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkavcqt0543160.d.html",
+   "tags": [
+    "核心池",
+    "宽基ETF"
+   ],
+   "score": 16,
+   "source": "新浪财经"
+  },
+  {
+   "date": "2026-12-03",
+   "time": "07:26",
+   "title": "四季度以来股票ETF净流入近7900亿元 稳市资金青睐科创成长",
+   "url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkavcqp2260795.d.html",
+   "tags": [
+    "汇金",
+    "宽基ETF",
+    "申赎"
+   ],
+   "score": 25,
+   "source": "新浪财经"
+  },
   {
    "date": "2026-12-02",
    "time": "08:24",
