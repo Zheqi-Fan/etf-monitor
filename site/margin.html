@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>全市场两融 · 国家队 ETF 申购监测</title>
+<meta name="description" content="A股融资净买入、融资余额与MA20、融资余额/流通市值、融资买入额/成交额、分行业融资净买入，附两融口径说明。">
+<meta name="theme-color" content="#000066">
+<meta property="og:type" content="article">
+<meta property="og:title" content="全市场两融 · ETF 资金流监测">
+<meta property="og:description" content="A股融资净买入、余额、杠杆强度与分行业融资流向，全部标注口径。">
+<meta property="og:url" content="https://zheqi-fan.github.io/etf-monitor/margin.html">
+<meta property="og:site_name" content="State Flow">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://zheqi-fan.github.io/etf-monitor/assets/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://zheqi-fan.github.io/etf-monitor/assets/preview.png">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+<div class="app">
+
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-top">
+      <div class="brand">
+        <span class="brand-mark">SF</span>
+        <div><b>STATE FLOW</b><small>国家队 ETF 申购监测</small></div>
+      </div>
+      <div class="hero-meta">
+        <a class="pill ghost" href="index.html">&#8592; 返回看板</a>
+        <a class="pill ghost" href="crowding.html">核心池与对冲头寸 &#8594;</a>
+      </div>
+    </div>
+    <div class="hero-main solo">
+      <div class="hero-copy">
+        <p class="eyebrow">A-Share Margin Financing</p>
+        <h1>全市场两融</h1>
+        <p class="lede">
+          沪深两市<b>融资</b>口径的净买入、余额与杠杆强度，以及分行业融资流向。<br>
+          样本 <b id="mmFrom">—</b> 起共 <b id="mmDays">—</b> 个交易日，数据日 <b id="mmAsOf">—</b>。
+        </p>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap container" id="main">
+
+  <section class="panel caliber">
+    <div class="panel-head">
+      <div>
+        <h2>口径标注 <span id="mmCalibDate">—</span></h2>
+        <p class="desc">本页所有数字的计算约定。两融数据同名指标在不同来源差异很大，看结论前请先对一遍口径。</p>
+      </div>
+    </div>
+    <ul class="calib-list" id="mmCaliber"></ul>
+    <div class="calib-miss" id="mmUnavailable" hidden></div>
+  </section>
+
+  <section class="kpis" id="mmKpis"></section>
+
+  <div class="rows">
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>A股融资净买入 <span>亿元</span></h2>
+          <p class="desc">柱＝当日融资买入额 − 融资偿还额（沪深两市合计）。线＝指数（右轴，默认上证综指）。<b>净买入是流量</b>，反映当天有多少新增杠杆资金进场。</p>
+        </div>
+        <div class="controls">
+          <div class="seg" id="mmIdxSeg">
+            <button data-i="sh" class="on">上证综指</button>
+            <button data-i="hs300">沪深300</button>
+          </div>
+          <div class="seg" id="mmRangeSeg">
+            <button data-r="1y" class="on">近1年</button>
+            <button data-r="3y">近3年</button>
+          </div>
+        </div>
+      </div>
+      <div id="chartNet" class="chart mid" role="img" aria-label="A股融资净买入柱状图与指数叠加"></div>
+      <p class="chart-note long"><i style="background:rgba(199,0,11,.55)"></i>
+        <b>怎么看：</b>柱子的<b>方向与连续性</b>比高度更重要——连续 3 天以上同向才构成趋势，单日跳动多为噪声。指数上涨而净买入持续为负，说明这轮上涨没有杠杆资金参与，往往是存量博弈；指数横盘而净买入持续为正，则是在积累筹码。</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>A股融资余额与 MA20 <span>亿元</span></h2>
+          <p class="desc">实线＝融资余额（存量），虚线＝20 日均线。线＝指数（右轴）。<b>余额是存量</b>，MA20 用于剔除短期波动看趋势。</p>
+        </div>
+      </div>
+      <div id="chartBal" class="chart mid" role="img" aria-label="A股融资余额与20日均线，叠加指数"></div>
+      <p class="chart-note long"><i style="background:rgba(0,0,102,.55)"></i>
+        <b>怎么看：</b>余额与 MA20 的关系判断杠杆周期——余额上穿 MA20 是加杠杆起点，下穿是去杠杆起点。余额创新高但 MA20 走平，说明增量已经放缓，是杠杆见顶的早期特征。</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>融资余额 / 流通市值 <span>%</span></h2>
+          <p class="desc"><b>沪市口径</b>：沪市融资余额 ÷ 上证综指流通市值（分子分母同市场，口径严格匹配）。线＝指数（右轴）。<b>这是唯一剔除了市值增长的杠杆指标</b>——余额上涨可能只是盘子变大，占比上升才是真的在加杠杆。</p>
+        </div>
+      </div>
+      <div id="chartRatioMv" class="chart mid" role="img" aria-label="沪市融资余额占上证综指流通市值比重，叠加指数"></div>
+      <p class="chart-note long"><i style="background:rgba(168,137,10,.35)"></i>
+        <b>为什么是沪市而不是全 A：</b>没有全 A 指数的流通市值接口——<code>index_dailybasic</code> 对中证全指（000985）、中证流通（000902）、国证 A 指（399317）均无数据，深证综指（399106）也不支持。全 A 口径只能逐日汇总 5,600 只个股的 <code>circ_mv</code>，实测约 4~15 秒/天，全历史要 1 小时以上，不适合每日更新。<b>沪市口径的分子分母同市场，比率是干净的</b>，水平值不等于全 A 口径（全 A 约 2.4%，沪市约 2.0%），但趋势可比。</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>融资买入额 / A股成交额 <span>%</span></h2>
+          <p class="desc">融资买入占全市场成交额的比重，衡量<b>杠杆资金在交易中的参与度</b>。线＝指数（右轴）。</p>
+        </div>
+      </div>
+      <div id="chartRatioBuy" class="chart mid" role="img" aria-label="融资买入额占成交额比重，叠加指数"></div>
+      <p class="chart-note long"><i style="background:rgba(199,0,11,.55)"></i>
+        <b>怎么看：</b>这个比率比绝对额更能反映情绪——成交额萎缩时融资买入也会萎缩，但占比能区分「是所有人都在缩」还是「只有杠杆在撤」。占比快速抬升通常出现在情绪过热的加速段。</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>分行业融资净买入 <span id="mmIndDate">—</span></h2>
+          <p class="desc">按 Tushare 行业分类汇总逐股 (融资买入 − 融资偿还)，取当日净买入最高与最低各 10 个行业，与前一交易日对比。</p>
+        </div>
+      </div>
+      <div id="chartInd" class="chart mid" role="img" aria-label="分行业融资净买入，当日与前一交易日对比"></div>
+      <p class="chart-note long"><i style="background:rgba(199,0,11,.55)"></i>
+        <b>怎么看：</b>看的是<b>行业间的相对流向</b>，不是绝对大小——同一天里谁在被杠杆资金加、谁在被撤。连续多日同向的行业比单日跳动的更有意义。与「核心池明细」的宽基流向对照，可以看出杠杆资金和机构资金是不是在做同一件事。</p>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>未提供：投资者数量类指标</h2>
+        <p class="desc">这两项数据不在本网关的可得范围内。</p>
+      </div>
+    </div>
+    <div class="unavail">
+      <div>
+        <b>① 当日参与两融交易的投资者 ÷ 两融存量投资者</b>
+        <p>需要「当日参与融资融券交易的投资者数量」与「期末投资者数量」两个序列。</p>
+      </div>
+      <div>
+        <b>② 有融资融券负债的投资者 ÷ 两融存量投资者</b>
+        <p>需要「期末有融资融券负债的投资者数量」。</p>
+      </div>
+      <div class="unavail-why">
+        <b>为什么拿不到：</b>这两个口径由<b>中国证券金融股份有限公司</b>按月在官网发布，Tushare 网关未收录（实测 <code>stk_margin_investor</code>、<code>margin_investor</code>、<code>margin_account</code>、<code>margin_stat</code> 等接口均返回 2002 无权限/不存在）。<br>
+        <b>替代方案：</b>若需要，可改为抄录中证金融月报（每月一次、手工或半自动），或换用 Wind / Choice 的「投资者参与度」字段。目前页面用<b>融资买入额/成交额</b>（参与强度）与<b>融资余额/流通市值</b>（杠杆深度）两个可得指标近似刻画同类信息。
+      </div>
+    </div>
+  </section>
+
+  <div class="mm-empty" hidden>
+    <section class="panel"><p class="desc">两融数据尚未生成。运行 <code>python3 scripts/fetch_margin_ashare.py</code> 后重新构建。</p></section>
+  </div>
+
+  <p class="back"><a href="index.html">&#8592; 返回看板</a> &nbsp;·&nbsp; <a href="crowding.html">核心池与对冲头寸</a> &nbsp;·&nbsp; <a href="basis.html">基差与对冲成本</a> &nbsp;·&nbsp; <a href="fomc.html">FOMC 日历</a> &nbsp;·&nbsp; <a href="econ.html">经济数据</a> &nbsp;·&nbsp; <a href="hk.html">港股与南向</a> &nbsp;·&nbsp; <a href="options.html">期权隐含矩</a> &nbsp;·&nbsp; <a href="method.html">技术细节</a></p>
+</main>
+
+</div>
+<script src="assets/vendor/echarts.min.js"></script>
+<script src="data/margin_ashare_data.js"></script>
+<script src="assets/margin_ashare.js"></script>
+</body>
+</html>

@@ -1,0 +1,366 @@
+"""全市场（A股）两融指标 → data/margin_ashare_data.js
+
+口径（全部经实测确认）：
+  1) 融资余额  = margin.rzye，SSE + SZSE + BSE 三个交易所合计
+  2) 融资净买入 = margin.rzmre(融资买入额) − margin.rzche(融资偿还额)
+     已用恒等式校验：rzye_t ≈ rzye_{t-1} + (rzmre − rzche)，偏差 0.002%~0.02%
+     （残差来自转融通与担保物口径，不影响趋势）
+  3) A股成交额 = index_daily 000001.SH amount + 399106.SZ amount（与主看板同口径）
+  4) 全A流通市值 = daily_basic 逐日 circ_mv 求和（万元 → 万亿）
+     注意：没有全 A 指数的 index_dailybasic（000985、000902 均无数据），
+     深证综指 399106 也不在 index_dailybasic 里，所以只能逐股汇总。
+     单日 1 次调用（约 5,650 只），按日缓存后可增量。
+  5) 分行业融资净买入 = margin_detail 逐股 (rzmre − rzche)，按 stock_basic.industry 汇总
+     只保留能匹配到 stock_basic 的标的（自动剔除 ETF / 基金 / 可转债）
+
+不可得（Tushare 网关无权限，接口返回 2002）：
+  · 当日参与两融交易的投资者数量 / 两融存量投资者数量
+  · 有融资融券负债的投资者数量
+  这类数据来自中国证券金融公司的月度统计，本网关未收录。
+
+用法：
+  python3 fetch_margin_ashare.py                 # 增量（默认回补 260 个交易日的流通市值）
+  python3 fetch_margin_ashare.py --mv-days 750   # 首次回补近 3 年流通市值
+  python3 fetch_margin_ashare.py --no-mv         # 跳过流通市值（快速出其他指标）
+"""
+import argparse
+import json
+import os
+import sys
+import time
+from datetime import datetime
+
+import numpy as np
+import pandas as pd
+
+import config
+import tushare_source as ts
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, "data")
+RAW = os.path.join(DATA, "raw")
+
+OUT_JS = os.path.join(DATA, "margin_ashare_data.js")
+OUT_JSON = os.path.join(DATA, "margin_ashare_data.json")
+MARGIN_CSV = os.path.join(RAW, "margin_all_ex.csv")
+INDEX_CSV = os.path.join(RAW, "margin_index.csv")
+SSE_MV_CSV = os.path.join(RAW, "sse_float_mv.csv")
+MV_CSV = os.path.join(RAW, "ashare_float_mv.csv")
+PART_CSV = os.path.join(RAW, "ashare_float_mv_part.csv")
+BASIC_CSV = os.path.join(RAW, "stock_basic.csv")
+
+START = "20220101"
+EXCHANGES = ["SSE", "SZSE", "BSE"]
+IDX_CODES = [("000001.SH", "上证综指"), ("000300.SH", "沪深300"), ("399106.SZ", "深证综指")]
+
+
+def _ymd(s):
+    return str(s).replace("-", "")
+
+
+# ---------------------------------------------------------------- 抓取
+def fetch_margin():
+    """三所两融汇总，按日合计。字段全为元。"""
+    old = pd.read_csv(MARGIN_CSV) if os.path.exists(MARGIN_CSV) else pd.DataFrame()
+    start = START
+    if len(old):
+        last = pd.to_datetime(old["date"]).max()
+        start = (last - pd.Timedelta(days=15)).strftime("%Y%m%d")
+    frames = []
+    for ex in EXCHANGES:
+        try:
+            df = ts._query("margin", {"start_date": start,
+                                      "end_date": datetime.now().strftime("%Y%m%d"),
+                                      "exchange_id": ex},
+                           "trade_date,exchange_id,rzye,rzmre,rzche,rqye,rzrqye")
+        except Exception as e:
+            print(f"   [mm] margin {ex} 失败 {str(e)[:50]}")
+            continue
+        if len(df):
+            frames.append(df)
+        time.sleep(0.2)
+    if not frames:
+        return old
+    new = pd.concat(frames, ignore_index=True)
+    new = new.rename(columns={"trade_date": "date"})
+    new["date"] = pd.to_datetime(new["date"].astype(str), format="%Y%m%d").dt.strftime("%Y-%m-%d")
+    for c in ("rzye", "rzmre", "rzche", "rqye", "rzrqye"):
+        new[c] = pd.to_numeric(new[c], errors="coerce")
+    out = pd.concat([new, old], ignore_index=True) if len(old) else new
+    out = out.drop_duplicates(["date", "exchange_id"], keep="first").sort_values(["date", "exchange_id"])
+    out.to_csv(MARGIN_CSV, index=False)
+
+    # 沪深必须同时到齐，否则合计会腰斩（与 fetch_deriv 同一个坑）。
+    # 北交所从 2023-02-13 才有两融数据、且占比仅 0.3%，不作硬性要求，
+    # 否则会把 2022 全年误判为「不齐」而丢掉。
+    have = out.groupby("date")["exchange_id"].apply(set)
+    ok = have[have.apply(lambda x: {"SSE", "SZSE"} <= x)].index
+    bad = sorted(set(out["date"]) - set(ok))
+    if bad:
+        print(f"   [mm] 丢弃 {len(bad)} 个沪深不齐的交易日：{bad[-3:]}")
+    no_bse = sorted(d for d in ok if "BSE" not in have[d])
+    if no_bse:
+        print(f"   [mm] {len(no_bse)} 个交易日无北交所数据（{no_bse[0]} 起才有，占比 0.3%，已按沪深口径计算）")
+    out = out[out["date"].isin(ok)]
+    return out
+
+
+def fetch_index():
+    """上证综指 / 沪深300 / 深证综指 收盘与成交额。"""
+    old = pd.read_csv(INDEX_CSV) if os.path.exists(INDEX_CSV) else pd.DataFrame()
+    start = START
+    if len(old):
+        last = pd.to_datetime(old["date"]).max()
+        start = (last - pd.Timedelta(days=15)).strftime("%Y%m%d")
+    frames = []
+    for code, _ in IDX_CODES:
+        try:
+            df = ts._query("index_daily", {"ts_code": code, "start_date": start,
+                                           "end_date": datetime.now().strftime("%Y%m%d")},
+                           "trade_date,close,amount")
+        except Exception as e:
+            print(f"   [mm] index {code} 失败 {str(e)[:50]}")
+            continue
+        if len(df):
+            df["code"] = code
+            frames.append(df)
+        time.sleep(0.2)
+    if not frames:
+        return old
+    new = pd.concat(frames, ignore_index=True).rename(columns={"trade_date": "date"})
+    new["date"] = pd.to_datetime(new["date"].astype(str), format="%Y%m%d").dt.strftime("%Y-%m-%d")
+    for c in ("close", "amount"):
+        new[c] = pd.to_numeric(new[c], errors="coerce")
+    out = pd.concat([new, old], ignore_index=True) if len(old) else new
+    out = out.drop_duplicates(["date", "code"], keep="first").sort_values(["date", "code"])
+    out.to_csv(INDEX_CSV, index=False)
+    return out
+
+
+def fetch_sse_float_mv():
+    """上证综指流通市值（万亿）。index_dailybasic 一次调用即可覆盖全历史。
+
+    与「逐日汇总 5,600 只股票」相比，这个接口便宜三个数量级，而且是
+    **口径严格匹配**的：分子用沪市融资余额，分母用沪市流通市值。
+    实测没有全 A 指数的 index_dailybasic（000985/000902/399317 均无数据），
+    深证综指 399106 也不支持，所以全 A 口径只能逐日汇总，速度不可接受。
+    """
+    old = pd.read_csv(SSE_MV_CSV) if os.path.exists(SSE_MV_CSV) else pd.DataFrame(columns=["date", "float_mv"])
+    start = START
+    if len(old):
+        last = pd.to_datetime(old["date"]).max()
+        start = (last - pd.Timedelta(days=15)).strftime("%Y%m%d")
+    try:
+        df = ts._query("index_dailybasic", {"ts_code": "000001.SH", "start_date": start,
+                                            "end_date": datetime.now().strftime("%Y%m%d")},
+                       "trade_date,float_mv")
+    except Exception as e:
+        print(f"   [mm] index_dailybasic 失败 {str(e)[:60]}")
+        return old
+    if not len(df):
+        return old
+    df = df.rename(columns={"trade_date": "date"})
+    df["date"] = pd.to_datetime(df["date"].astype(str), format="%Y%m%d").dt.strftime("%Y-%m-%d")
+    df["float_mv"] = pd.to_numeric(df["float_mv"], errors="coerce") / 1e12   # 元 → 万亿
+    out = pd.concat([df[["date", "float_mv"]], old], ignore_index=True) if len(old) else df[["date", "float_mv"]]
+    out = out.drop_duplicates("date", keep="first").sort_values("date")
+    out.to_csv(SSE_MV_CSV, index=False)
+    return out
+
+
+def fetch_float_mv(days):
+    """全 A 流通市值（万亿）。逐日缓存，只补缺失日。"""
+    old = pd.read_csv(MV_CSV) if os.path.exists(MV_CSV) else pd.DataFrame(columns=["date", "float_mv"])
+    if os.path.exists(PART_CSV):   # 上次中断留下的部分结果
+        part = pd.read_csv(PART_CSV)
+        old = pd.concat([old, part], ignore_index=True).drop_duplicates("date", keep="last")
+    if days <= 0:
+        return old
+    cal = ts._query("trade_cal", {"exchange": "SSE", "start_date": START,
+                                  "end_date": datetime.now().strftime("%Y%m%d"), "is_open": "1"}, "cal_date")
+    opens = sorted(cal["cal_date"].astype(str))[-days:]
+    iso = lambda d: f"{d[:4]}-{d[4:6]}-{d[6:]}"
+    have = set(old["date"].astype(str)) if len(old) else set()
+    need = [d for d in opens if iso(d) not in have]
+    if not need:
+        print(f"   [mm] 流通市值已覆盖 {len(have)} 天")
+        return old
+    print(f"   [mm] 流通市值需补 {len(need)} 天（逐日汇总全 A，约 {len(need) * 1.5 / 60:.0f} 分钟）", flush=True)
+    rows, t0 = [], time.time()
+    for i, d in enumerate(need, 1):
+        try:
+            df = ts._query("daily_basic", {"trade_date": d}, "ts_code,circ_mv")
+            if len(df):
+                cm = pd.to_numeric(df["circ_mv"], errors="coerce").sum() / 1e8  # 万元 → 万亿
+                rows.append({"date": iso(d), "float_mv": round(float(cm), 4)})
+        except Exception:
+            pass
+        if i % 40 == 0 or i == len(need):
+            el = time.time() - t0
+            print(f"   [mm] 流通市值 {i}/{len(need)}  ({el:.0f}s，剩余约 {el / i * (len(need) - i) / 60:.1f} 分钟)", flush=True)
+            # 增量落盘：中途被打断也能续跑，不用从头再来
+            if rows:
+                pd.DataFrame(rows).drop_duplicates("date").to_csv(PART_CSV, index=False)
+        time.sleep(0.12)
+    if rows:
+        out = pd.concat([old, pd.DataFrame(rows)], ignore_index=True) if len(old) else pd.DataFrame(rows)
+        out = out.drop_duplicates("date", keep="last").sort_values("date")
+        out.to_csv(MV_CSV, index=False)
+        return out
+    return old
+
+
+def fetch_industry(dates):
+    """最近 2 个交易日的分行业融资净买入。"""
+    if not os.path.exists(BASIC_CSV):
+        df = ts._query("stock_basic", {"exchange": "", "list_status": "L"}, "ts_code,name,industry")
+        df.to_csv(BASIC_CSV, index=False)
+    basic = pd.read_csv(BASIC_CSV)
+    basic = basic.dropna(subset=["industry"])
+    out = {}
+    for d in dates:
+        try:
+            md = ts._query("margin_detail", {"trade_date": _ymd(d)}, "ts_code,rzmre,rzche")
+        except Exception as e:
+            print(f"   [mm] margin_detail {d} 失败 {str(e)[:50]}")
+            continue
+        if not len(md):
+            print(f"   [mm] margin_detail {d} 无数据")
+            continue
+        for c in ("rzmre", "rzche"):
+            md[c] = pd.to_numeric(md[c], errors="coerce")
+        md = md.merge(basic[["ts_code", "industry"]], on="ts_code", how="inner")  # 自动剔除 ETF/基金
+        if not len(md):
+            continue
+        md["net"] = (md["rzmre"] - md["rzche"]) / 1e8
+        g = md.groupby("industry")["net"].sum().sort_values()
+        out[d] = {k: round(float(v), 2) for k, v in g.items()}
+        print(f"   [mm] 分行业 {d}: {len(g)} 个行业，合计 {g.sum():+.2f} 亿")
+    return out
+
+
+# ---------------------------------------------------------------- 组装
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mv-days", type=int, default=260, help="回补多少个交易日的全 A 流通市值")
+    ap.add_argument("--no-mv", action="store_true", help="跳过流通市值")
+    args = ap.parse_args()
+
+    if not ts.enabled():
+        print("TUSHARE_TOKEN 未配置")
+        return 1
+    t0 = time.time()
+    print(f"=== 全市场两融 {datetime.now():%Y-%m-%d %H:%M} ===")
+
+    mg = fetch_margin()
+    if not len(mg):
+        print("两融汇总为空，退出")
+        return 1
+    agg = mg.groupby("date", as_index=False)[["rzye", "rzmre", "rzche", "rqye", "rzrqye"]].sum() \
+        .sort_values("date").reset_index(drop=True)
+    agg["net"] = agg["rzmre"] - agg["rzche"]
+    agg["ma20"] = agg["rzye"].rolling(20, min_periods=20).mean()
+    print(f"   [mm] 两融汇总 {len(agg)} 天 {agg['date'].iloc[0]} ~ {agg['date'].iloc[-1]}")
+
+    idx = fetch_index()
+    piv = idx.pivot_table(index="date", columns="code", values="close", aggfunc="first") if len(idx) else pd.DataFrame()
+    amt = idx.pivot_table(index="date", columns="code", values="amount", aggfunc="first") if len(idx) else pd.DataFrame()
+
+    # 杠杆率主口径：沪市（口径严格匹配），1 次调用、全历史
+    sse_mv = pd.DataFrame(columns=["date", "float_mv"]) if args.no_mv else fetch_sse_float_mv()
+    # 全A口径：逐日汇总 5,600 只，慢（约 4~15 秒/天），按需回补
+    mv = fetch_float_mv(args.mv_days) if args.mv_days > 0 else pd.DataFrame(columns=["date", "float_mv"])
+
+    dates = list(agg["date"])
+    def col(df, c):
+        if not len(df) or c not in df.columns:
+            return [None] * len(dates)
+        s = df.reindex(dates)[c]
+        return [None if pd.isna(v) else float(v) for v in s]
+
+    sh = col(piv, "000001.SH")
+    hs = col(piv, "000300.SH")
+    # A股成交额 = 沪市 + 深证综指（与主看板同口径），亿元
+    turnover = []
+    for d in dates:
+        a = amt.reindex([d])["000001.SH"].iloc[0] if len(amt) and "000001.SH" in amt.columns else None
+        b = amt.reindex([d])["399106.SZ"].iloc[0] if len(amt) and "399106.SZ" in amt.columns else None
+        # index_daily.amount 单位是千元：千元 / 1e5 = 亿元
+        turnover.append(None if (pd.isna(a) or pd.isna(b)) else round((a + b) / 1e5, 2))
+
+    mvmap = dict(zip(mv["date"], mv["float_mv"])) if len(mv) else {}
+    ssemap = dict(zip(sse_mv["date"], sse_mv["float_mv"])) if len(sse_mv) else {}
+    # 沪市融资余额（分子与分母同市场）
+    sse_bal_map = {}
+    if len(mg) and "exchange_id" in mg.columns:
+        s0 = mg[mg["exchange_id"] == "SSE"].groupby("date")["rzye"].sum()
+        sse_bal_map = {d: float(v) / 1e8 for d, v in s0.items()}
+
+    bal = [round(v / 1e8, 2) for v in agg["rzye"]]
+    net = [round(v / 1e8, 2) for v in agg["net"]]
+    buy = [round(v / 1e8, 2) for v in agg["rzmre"]]
+
+    ratio_mv, ratio_mv_all, ratio_buy = [], [], []
+    for i, d in enumerate(dates):
+        # 主口径：沪市融资余额 / 上证综指流通市值
+        fs, bs = ssemap.get(d), sse_bal_map.get(d)
+        ratio_mv.append(None if (not fs or not bs) else round(bs / (fs * 1e4) * 100, 3))
+        # 备选：全A（数据不全时为 None）
+        fa = mvmap.get(d)
+        ratio_mv_all.append(None if not fa else round(bal[i] / (fa * 1e4) * 100, 3))
+        t = turnover[i]
+        ratio_buy.append(None if not t else round(buy[i] / t * 100, 3))
+
+    ind_dates = dates[-2:]
+    industry = fetch_industry(ind_dates)
+
+    doc = {
+        "meta": {
+            "generated_at": f"{datetime.now():%Y-%m-%d %H:%M}",
+            "asof": dates[-1], "from": dates[0], "days": len(dates),
+            "sources": {
+                "margin": "Tushare margin（SSE+SZSE+BSE 合计）",
+                "index": "Tushare index_daily（000001.SH / 000300.SH / 399106.SZ）",
+                "float_mv": "Tushare daily_basic 逐日 circ_mv 汇总",
+                "industry": "Tushare margin_detail + stock_basic.industry",
+            },
+            "caliber": [
+                "融资余额＝沪深两所 rzye 合计（北交所 2023-02-13 起才有两融、占比 0.3%，有则并入）；"
+                "融资净买入＝rzmre(买入额)−rzche(偿还额)，"
+                "已用 rzye_t ≈ rzye_{t−1}+净买入 校验，偏差 0.002%~0.02%（残差来自转融通与担保物）",
+                "A股成交额＝上证综指 amount + 深证综指 amount，与主看板同口径",
+                "杠杆率＝沪市融资余额 / 上证综指流通市值（分子分母同市场，口径严格匹配）。"
+                "没有全 A 指数的流通市值接口（000985/000902/399317 均无数据，深证综指 399106 也不支持），"
+                "全 A 口径需逐日汇总 5,600 只股票，速度不可接受，故未作为主口径",
+                "分行业＝逐股 (rzmre−rzche)，仅保留能匹配 stock_basic 的标的，自动剔除 ETF/基金/转债",
+            ],
+            "unavailable": [
+                "当日参与两融交易的投资者数量 / 两融存量投资者数量（中证金融月度统计，网关无此接口）",
+                "有融资融券负债的投资者数量（同上）",
+            ],
+        },
+        "dates": dates,
+        "index": {"sh": sh, "hs300": hs, "turnover": turnover},
+        "rz": {"bal": bal, "net": net, "ma20": [None if pd.isna(v) else round(v / 1e8, 2) for v in agg["ma20"]]},
+        "ratio": {"bal_over_mv": ratio_mv, "bal_over_mv_all": ratio_mv_all,
+                  "buy_over_turnover": ratio_buy},
+        "industry": {"dates": ind_dates, "data": industry},
+    }
+
+    with open(OUT_JSON, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, indent=1)
+    with open(OUT_JS, "w", encoding="utf-8") as f:
+        f.write("window.MARGIN_ASHARE=")
+        json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+        f.write(";\n")
+
+    print(f"   最新 {dates[-1]}: 融资余额 {bal[-1]:,.2f} 亿  净买入 {net[-1]:+,.2f} 亿  "
+          f"MA20 {doc['rz']['ma20'][-1]:,.2f} 亿")
+    if ratio_mv[-1] is not None:
+        print(f"   沪市融资余额/上证综指流通市值 {ratio_mv[-1]:.2f}%   融资买入/成交额 {ratio_buy[-1]:.2f}%")
+    print(f"=== 完成 {time.time() - t0:.0f}s → {OUT_JS} ===")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -273,6 +273,15 @@ def main():
             log.write(f"OPTIONS {'ok' if ro is not None and ro.returncode == 0 else 'failed'}\n")
             log.flush()
 
+        # 全市场两融（融资净买入 / 余额 / 杠杆率 / 分行业）：日频
+        # T+1 表，margin_detail 决定分行业能否出当天，失败不影响其他指标
+        if rc == 0:
+            log.write("\n--- fetch_margin_ashare ---\n")
+            log.flush()
+            rm = _run([sys.executable, "scripts/fetch_margin_ashare.py", "--mv-days", "0"], 600, log)
+            log.write(f"MARGIN {'ok' if rm is not None and rm.returncode == 0 else 'failed'}\n")
+            log.flush()
+
         # 港股与南向资金：日频，跟主数据一起刷
         if rc == 0 and _hk_stale(1):
             log.write("\n--- fetch_hk ---\n")

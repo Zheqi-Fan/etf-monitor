@@ -773,3 +773,31 @@ tr.etf-row.dim td{opacity:.92}
 .asof-chip b{font-family:var(--mono);font-size:11.5px;font-weight:600;color:var(--ink-2);letter-spacing:0}
 .asof-chip em{font-style:normal;font-family:var(--mono);font-size:10.5px;color:var(--faint);padding-left:6px;border-left:1px solid var(--line)}
 .asof-chip em.warn{color:var(--red);font-weight:600}
+
+/* ============================================================
+   全市场两融页
+   ============================================================ */
+.caliber{border-left:3px solid var(--navy)}
+.calib-list{margin:10px 0 0;padding-left:20px;font-size:12px;line-height:1.85;color:var(--muted)}
+.calib-list li{margin-bottom:5px}
+.calib-list li::marker{color:var(--blue-2)}
+.calib-miss{
+  margin-top:12px;padding:10px 13px;border:1px solid #e8d98a;border-radius:9px;
+  background:var(--amber-soft);font-size:11.5px;line-height:1.8;color:#6b5c0e;
+}
+.calib-miss b{color:#5a4c08}
+.calib-miss ul{margin:5px 0 0;padding-left:18px}
+
+.unavail{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+.unavail>div{
+  padding:11px 14px;border:1px solid var(--line);border-radius:9px;background:#fbfbfd;
+  font-size:12px;line-height:1.75;color:var(--muted);
+}
+.unavail>div b{color:var(--ink-2);display:block;margin-bottom:3px}
+.unavail>div p{margin:0;font-size:11.5px}
+.unavail .unavail-why{background:var(--amber-soft);border-color:#e8d98a;color:#6b5c0e}
+.unavail .unavail-why b{color:#5a4c08;display:inline}
+.unavail .unavail-why code{padding:1px 4px;background:rgba(0,0,0,.05);border-radius:3px;font-size:11px}
+
+/* 横向柱状图需要更少的左侧留白 */
+#chartInd{min-height:420px}
