@@ -72,7 +72,7 @@ def fetch_margin():
             df = ts._query("margin", {"start_date": start,
                                       "end_date": datetime.now().strftime("%Y%m%d"),
                                       "exchange_id": ex},
-                           "trade_date,exchange_id,rzye,rzmre,rzche,rqye,rzrqye")
+                           "trade_date,exchange_id,rzye,rzmre,rzche,rqye,rqyl,rzrqye")
         except Exception as e:
             print(f"   [mm] margin {ex} 失败 {str(e)[:50]}")
             continue
@@ -84,7 +84,7 @@ def fetch_margin():
     new = pd.concat(frames, ignore_index=True)
     new = new.rename(columns={"trade_date": "date"})
     new["date"] = pd.to_datetime(new["date"].astype(str), format="%Y%m%d").dt.strftime("%Y-%m-%d")
-    for c in ("rzye", "rzmre", "rzche", "rqye", "rzrqye"):
+    for c in ("rzye", "rzmre", "rzche", "rqye", "rqyl", "rzrqye"):
         new[c] = pd.to_numeric(new[c], errors="coerce")
     out = pd.concat([new, old], ignore_index=True) if len(old) else new
     out = out.drop_duplicates(["date", "exchange_id"], keep="first").sort_values(["date", "exchange_id"])
@@ -215,6 +215,9 @@ def fetch_float_mv(days):
 ETF_PREFIX = r"^(51|52|56|58|15|16|17|18)"
 # |rzmre−rzche − Δrzye| 超过这个阈值就认为是 rzche 打印错误，改用余额差分
 NET_GLITCH = 200e8
+# 融券口径在 2024-07 转融券暂停后发生结构性断点（余额 716 亿 → 104 亿），
+# 分位数只在断点之后算，否则「现在 306 亿 = 48.6 分位」是拿两个时代比
+RQ_REGIME_FROM = "2025-01-01"
 
 
 def fetch_industry(dates):
@@ -278,7 +281,7 @@ def main():
     if not len(mg):
         print("两融汇总为空，退出")
         return 1
-    agg = mg.groupby("date", as_index=False)[["rzye", "rzmre", "rzche", "rqye", "rzrqye"]].sum() \
+    agg = mg.groupby("date", as_index=False)[["rzye", "rzmre", "rzche", "rqye", "rqyl", "rzrqye"]].sum() \
         .sort_values("date").reset_index(drop=True)
     # 「融资净买入」有两种算法：
     #   a) rzmre − rzche（市场惯例）
@@ -360,6 +363,16 @@ def main():
         return [None if pd.isna(v) else round(float(v), 3)
                 for v in s_.rolling(n, min_periods=n).mean()]
 
+    # 融券侧：余额用金额（元→亿），净卖出用「融券余量」差分（股→亿股）。
+    # 用余量而不是金额，是为了剔掉价格波动 —— 余额涨可能只是标的涨价。
+    rq_bal = [round(v / 1e8, 2) for v in agg["rqye"]]
+    rqyl_s = pd.Series(agg["rqyl"].astype(float))
+    rq_net = [None if pd.isna(v) else round(v / 1e8, 4) for v in rqyl_s.diff()]
+
+    # 净买入相对化（知乎那篇的第 5 个坑：只看绝对值不看相对规模）
+    net_over_turnover = [None if (not t or net[i] is None) else round(net[i] / t * 100, 4)
+                         for i, t in enumerate(turnover)]
+
     ratio_ma = {k: {"ma20": _ma(v, 20), "ma60": _ma(v, 60)}
                 for k, v in (("bal_over_mv", ratio_mv), ("buy_over_turnover", ratio_buy))}
 
@@ -411,6 +424,12 @@ def main():
                 "杠杆率＝沪市融资余额 / 上证综指流通市值（分子分母同市场，口径严格匹配）。"
                 "没有全 A 指数的流通市值接口（000985/000902/399317 均无数据，深证综指 399106 也不支持），"
                 "全 A 口径需逐日汇总 5,600 只股票，速度不可接受，故未作为主口径",
+                "融券净卖出＝融券余量(rqyl)日变化。用股数而不是金额，是为了剔掉标的涨跌——"
+                "余额涨可能只是标的涨价，余量减少才说明空头在回补。"
+                "注意 2024-07 转融券暂停形成口径断点（余额 716 亿 → 104 亿），"
+                "绝对水平不可跨期比较，页面分位只取 2025 年以后的样本",
+                "净买入/成交额＝当日融资净买入 ÷ A股成交额，用于跨时间相对比较"
+                "（同样 100 亿净买入，在两万亿和八千亿的成交额里意义完全不同）",
                 "分行业＝逐股 (rzmre−rzche)，仅保留能匹配 stock_basic 的标的，自动剔除 ETF/基金/转债",
             ],
             "etf_share": etf_share,
@@ -426,7 +445,10 @@ def main():
                "ma20": [None if pd.isna(v) else round(v / 1e8, 2) for v in agg["ma20"]],
                "ma60": [None if pd.isna(v) else round(v / 1e8, 2) for v in agg["ma60"]]},
         "ratio": {"bal_over_mv": ratio_mv, "bal_over_mv_all": ratio_mv_all,
-                  "buy_over_turnover": ratio_buy, "ma": ratio_ma},
+                  "buy_over_turnover": ratio_buy, "net_over_turnover": net_over_turnover,
+                  "ma": ratio_ma},
+        "rq": {"bal": rq_bal, "net": rq_net,
+               "regime_from": RQ_REGIME_FROM},
         "industry": {"dates": ind_dates, "data": industry},
     }
 
@@ -439,6 +461,8 @@ def main():
 
     print(f"   最新 {dates[-1]}: 融资余额 {bal[-1]:,.2f} 亿  净买入 {net[-1]:+,.2f} 亿  "
           f"MA20 {doc['rz']['ma20'][-1]:,.2f} / MA60 {doc['rz']['ma60'][-1]:,.2f} 亿")
+    print(f"   融券余额 {rq_bal[-1]:,.2f} 亿   净卖出 {rq_net[-1]:+,.4f} 亿股"
+          f"   净买入/成交额 {net_over_turnover[-1]:.3f}%")
     if ratio_mv[-1] is not None:
         print(f"   沪市融资余额/上证综指流通市值 {ratio_mv[-1]:.2f}%   融资买入/成交额 {ratio_buy[-1]:.2f}%")
     print(f"=== 完成 {time.time() - t0:.0f}s → {OUT_JS} ===")

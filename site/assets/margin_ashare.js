@@ -38,7 +38,14 @@
   const dates = D.dates || [];
   const N = dates.length;
   const M = D.meta || {};
-  const I = D.index || {}, R = D.rz || {}, R2 = D.ratio || {};
+  const I = D.index || {}, R = D.rz || {}, R2 = D.ratio || {}, RQ = D.rq || {};
+  // 融券断点（转融券暂停）之后的样本，用于分位数
+  const rqFrom = RQ.regime_from || '2025-01-01';
+  const rqIdx = dates.map((d, k) => (d >= rqFrom ? k : -1)).filter(k => k >= 0);
+  const rqBalPct = v => {
+    const a = rqIdx.map(k => RQ.bal[k]).filter(x => x != null);
+    return (!a.length || v == null) ? null : Math.round(a.filter(x => x < v).length / a.length * 100);
+  };
 
   /* ---------------- 头部 ---------------- */
   // 本模块并入「拥挤度与头寸」页后，头部 id 可能缺席，逐个判空
@@ -66,18 +73,20 @@
   (function kpis() {
     const kp = $('#mmKpis');
     if (!kp) return;
-    const bal = R.bal || [], net = R.net || [], ma = R.ma20 || [];
-    const rmv = R2.bal_over_mv || [], rbuy = R2.buy_over_turnover || [];
+    const bal = R.bal || [], net = R.net || [];
+    const rmv = R2.bal_over_mv || [], nover = R2.net_over_turnover || [];
+    const rqb = RQ.bal || [];
+    const nv = lastVal(net), rqv = lastVal(rqb);
     const items = [
-      { label: '融资余额', v: lastVal(bal), unit: '亿元', sub: '沪深两市合计', noSign: true, color: BLUE },
-      { label: '融资净买入', v: lastVal(net), unit: '亿元',
-        sub: '买入额 − 偿还额', color: (lastVal(net) || 0) >= 0 ? RED : GREEN },
+      { label: '融资余额', v: lastVal(bal), unit: '亿元', sub: '存量 · 沪深两市合计', noSign: true, color: BLUE },
+      { label: '融资净买入', v: nv, unit: '亿元',
+        sub: `当日流量 · ${pctile(net, nv)} 分位`, color: (nv || 0) >= 0 ? RED : GREEN },
+      { label: '净买入 / 成交额', v: lastVal(nover), unit: '%',
+        sub: `相对化 · ${pctile(nover, lastVal(nover))} 分位`, noSign: true, color: RED },
       { label: '余额 / 流通市值', v: lastVal(rmv), unit: '%',
-        sub: '沪市口径 · 杠杆强度', noSign: true, color: GOLD },
-      { label: '融资买入 / 成交额', v: lastVal(rbuy), unit: '%',
-        sub: '杠杆参与度', noSign: true, color: GOLD },
-      { label: '净买入历史分位', v: pctile(net, lastVal(net)), unit: '%',
-        sub: `样本 ${net.filter(x => x != null).length} 天`, noSign: true, color: GOLD },
+        sub: `杠杆水位 · ${pctile(rmv, lastVal(rmv))} 分位`, noSign: true, color: GOLD },
+      { label: '融券余额', v: rqv, unit: '亿元',
+        sub: `空头存量 · 25 年以来 ${rqBalPct(rqv) === null ? '—' : rqBalPct(rqv) + ' 分位'}`, noSign: true, color: GREEN },
     ];
     kp.innerHTML = items.map(k => `
       <div class="kpi" style="border-top:2px solid ${k.color}">
@@ -110,6 +119,7 @@
   // 会把「现在 2.0% 处在什么位置」这个最关键的信息裁掉
   // z：底部滑块当前的百分比窗口；null 表示还没拖过，回落到 state.range 的预设
   const state = { idx: 'sh', range: '1y', ma: 'ma20', z: null };
+  const extraTimeCharts = [];   // 后建的时间轴图，稍后一起挂到联动组
   const SPAN = { '1y': 244, '3y': 732, 'all': null };
   function rangeZoom() {
     const span = SPAN[state.range];
@@ -197,6 +207,77 @@
       ]
     }, true);
   }
+
+  /* ---- 场景判定：把「净买入 / 价格 / 融券 / 位置」合成一个状态 ----
+     窗口刻意不同：融资与价格取 5 日（看当下脉冲，对应「先看增量」）；
+     融券取 20 日——融券流量只有融资的百分之一量级，单日几千股级别的
+     回补就能翻转 5 日方向（如 2026-11-27 单日 −2.48 亿股），短期不可靠。 */
+  (function scene() {
+    const box = $('#mmScene');
+    if (!box) return;
+    const net = R.net || [], rq = RQ.net || [], px = I.sh || [], rmv = R2.bal_over_mv || [];
+    const i = N - 1;
+    if (i < 21 || net[i] == null) return;
+    const sumN = (a, w) => {
+      const sl = a.slice(i - w + 1, i + 1);
+      return sl.some(v => v == null) ? null : sl.reduce((x, y) => x + y, 0);
+    };
+    const net5 = sumN(net, 5), rq20 = sumN(rq, 20);
+    const pxA = px[i - 5], pxB = px[i];
+    const idx5 = (pxA && pxB) ? (pxB / pxA - 1) * 100 : null;
+    const pos = pctile(rmv, rmv[i]);
+    if (net5 == null || idx5 == null) return;
+
+    const up = net5 > 0, pxUp = idx5 > 0, shortUp = rq20 != null && rq20 > 0;
+    let key, name, lead, todo;
+    if (up && shortUp) {
+      key = 'D'; name = '分歧放大';
+      lead = '融资在加、融券也在加，多空同时上杠杆。';
+      todo = '这不是方向信号，是波动信号——降低方向执念，优先管仓位与止损。';
+    } else if (shortUp && !pxUp) {
+      key = 'C'; name = '空头升温';
+      lead = '融券在增、指数走弱，抛压或对冲需求抬头。';
+      todo = '当风险雷达用：核对是否临近关键位置、是否有事件驱动、波动是否放大。';
+    } else if (up && pxUp) {
+      key = 'A'; name = '趋势增强';
+      lead = '融资与指数同向向上，杠杆在助推。'
+        + (rq20 != null && rq20 < 0 ? '同时融券在回补，空头在离场。' : '');
+      todo = '延续性通常更好；但要盯住「净买入转负 + 指数滞涨」这个衰竭组合。';
+    } else if (up && !pxUp) {
+      key = 'A2'; name = '逆势加杠杆';
+      const high = pos != null && pos >= 70;
+      lead = high ? '融资在加、指数不涨，且杠杆水位已在历史高位。'
+                  : '融资在加、指数不涨，水位不高。';
+      todo = high ? '高位逆势加仓更容易变成风险——杠杆越压越重，回撤会被放大。'
+                  : '低位加仓可能是提前埋伏，等反转确认再跟。';
+    } else if (pos != null && pos >= 70) {
+      key = 'B'; name = '降杠杆预警';
+      lead = '存量还在高位，但增量已经转负。';
+      todo = '典型的情绪降温信号，位置越高越要当心。';
+    } else {
+      key = 'E'; name = '去杠杆';
+      lead = '融资净买入为负、水位不高，杠杆在收缩。';
+      todo = '防守格局；等净买入与指数同时转正再谈进攻。';
+    }
+
+    const chip = (label, val, cls) =>
+      `<div class="sc-cell"><label>${label}</label><b class="${cls || ''}">${val}</b></div>`;
+
+    box.innerHTML = `
+      <div class="sc-main">
+        <span class="sc-tag">场景 ${key}</span>
+        <h3>${name}</h3>
+        <p class="sc-lead">${lead}</p>
+      </div>
+      <div class="sc-grid">
+        ${chip('融资 · 5 日净买入', num(net5, 0) + ' 亿', up ? 'pos' : 'neg')}
+        ${chip('价格 · 指数 5 日', (idx5 > 0 ? '+' : '') + idx5.toFixed(2) + '%', pxUp ? 'pos' : 'neg')}
+        ${chip('融券 · 20 日净卖出', rq20 == null ? '—' : (rq20 > 0 ? '+' : '') + rq20.toFixed(2) + ' 亿股',
+          shortUp ? 'neg' : 'pos')}
+        ${chip('位置 · 杠杆水位', pos == null ? '—' : pos + ' 分位', pos >= 70 ? 'warn' : '')}
+      </div>
+      <p class="sc-todo"><b>怎么做：</b>${todo}</p>`;
+  })();
 
   /* ---- 余额读数条：余额 / 5 日变化 / 20 日变化 + 连续天数 ---- */
   (function balSegs() {
@@ -305,6 +386,54 @@
   const rBuy = ratioChart($('#chartRatioBuy'), R2.buy_over_turnover, '融资买入/成交额', '%', 'buy_over_turnover');
   const redrawRatioMv = rMv.draw, redrawRatioBuy = rBuy.draw;
 
+  /* ============ 融券：空头存量与净卖出 ============ */
+  (function rqChart() {
+    const el = $('#chartRq');
+    if (!el) return;
+    const bal = RQ.bal || [], netq = RQ.net || [];
+    if (!bal.some(v => v != null)) { const w = el.closest('.panel'); if (w) w.hidden = true; return; }
+    const c = mk(el, {});
+    function draw() {
+      c.setOption({
+        animation: false,
+        grid: { left: 62, right: 62, top: 30, bottom: 52 },
+        legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 16, textStyle: text,
+          data: ['融券净卖出', '融券余额'] },
+        tooltip: {
+          ...tipBase, axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(0,6,40,.04)' } },
+          formatter: p => {
+            const k = dates.indexOf(p[0].axisValue);
+            return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
+              + tipRow('融券净卖出', netq[k] == null ? '—' : netq[k].toFixed(3) + ' 亿股',
+                  netq[k] == null ? null : (netq[k] >= 0 ? '#ffb9c2' : '#8fe0c5'))
+              + tipRow('融券余额', bal[k] == null ? '—' : num(bal[k], 2, false) + ' 亿');
+          }
+        },
+        xAxis: xAxis(dates),
+        yAxis: [
+          { ...yAxis('亿股'), position: 'left' },
+          { ...yAxis('亿元'), position: 'right', splitLine: { show: false } }
+        ],
+        dataZoom: zoom(),
+        series: [
+          { name: '融券净卖出', type: 'bar', yAxisIndex: 0, data: netq, barMaxWidth: 6, z: 3,
+            itemStyle: { color: p => (p.value == null ? 'transparent'
+              : (p.value >= 0 ? 'rgba(199,0,11,.68)' : 'rgba(13,122,99,.64)')) } },
+          { name: '融券余额', type: 'line', yAxisIndex: 1, data: bal, symbol: 'none', z: 4,
+            lineStyle: { width: 1.8, color: GREEN },
+            endLabel: { show: true, distance: 4, fontSize: 10.5, color: GREEN,
+              fontFamily: 'monospace', formatter: p => p.value == null ? '' : num(p.value, 0, false) } }
+        ]
+      }, true);
+    }
+    draw();
+    extraTimeCharts.push(c);
+    c.on && c.on('datazoom', () => {
+      const dz = (c.getOption().dataZoom || [])[0] || {};
+      if (dz.start != null) state.z = { start: dz.start, end: dz.end };
+    });
+  })();
+
   /* ============ 图 5：分行业融资净买入 ============ */
   const indChart = mk($('#chartInd'), {});
   function renderInd() {
@@ -362,7 +491,7 @@
 
   // 四张图共用同一个日期轴：拖动任一滑块时让其余三张跟着走，
   // 顺便把窗口记进 state.z，这样切 MA 重绘时不会跳回预设区间
-  const timeCharts = [netChart, balChart, rMv.inst, rBuy.inst];
+  const timeCharts = [netChart, balChart, rMv.inst, rBuy.inst].concat(extraTimeCharts);
   if (echarts.connect) echarts.connect(timeCharts);
   timeCharts.forEach(c => c.on && c.on('datazoom', () => {
     const dz = (c.getOption().dataZoom || [])[0] || {};

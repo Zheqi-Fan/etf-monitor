@@ -139,6 +139,16 @@
 
   <section class="kpis" id="mmKpis"></section>
 
+  <section class="panel scene-panel">
+    <div class="panel-head">
+      <div>
+        <h2>当前处于哪个状态 <span>融资 × 价格 × 融券 × 位置</span><em class="h2sub">场景判定</em></h2>
+        <p class="desc">先看增量（净买入）再看存量（余额），增量必须与价格结合，最后用杠杆水位做位置过滤。<b>融资与价格取 5 日</b>（看当下脉冲），<b>融券取 20 日</b>（融券流量小、单日回补就能翻转 5 日方向）。</p>
+      </div>
+    </div>
+    <div id="mmScene" class="scene"></div>
+  </section>
+
 
 <div class="rows">
     <section class="panel">
@@ -203,6 +213,18 @@
       <div id="chartRatioBuy" class="chart mid" role="img" aria-label="融资买入额占成交额比重，叠加指数"></div>
       <p class="chart-note long"><i style="background:rgba(199,0,11,.55)"></i>
         <b>怎么看：</b>这个比率比绝对额更能反映情绪——成交额萎缩时融资买入也会萎缩，但占比能区分「是所有人都在缩」还是「只有杠杆在撤」。占比快速抬升通常出现在情绪过热的加速段。</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>融券：空头存量与净卖出 <span>亿元 / 亿股</span><em class="h2sub">空头动向</em></h2>
+          <p class="desc">柱＝融券净卖出（融券余量日变化，<b>用股数是为剔掉价格波动</b>），线＝融券余额（右轴）。<b>融资之外的另一半</b>——只有加上这条，才能区分「多空都在加码」和「空头在离场」。</p>
+        </div>
+      </div>
+      <div id="chartRq" class="chart mid" role="img" aria-label="融券净卖出柱状图与融券余额"></div>
+      <p class="chart-note long"><i style="background:rgba(13,122,99,.45)"></i>
+        <b>怎么看：</b>融券净卖出转正＝做空/对冲在加码，配合指数走弱是风险雷达；转负＝空头在回补，往往是上涨的助推。<b>别把融券当「必跌」</b>——它也可能是对冲、套利、做市的需求，关键看增量方向与价格结构。<b>口径断点：</b>2024-07 转融券暂停后余额从 716 亿降到 104 亿，绝对水平不可跨期比较，本页分位只取 2025 年以后的样本。</p>
     </section>
 
     <section class="panel">
