@@ -108,15 +108,21 @@
   }
   // 默认 3 年：1 年窗口看不到比率的完整区间（全样本 1.55~2.46%），
   // 会把「现在 2.0% 处在什么位置」这个最关键的信息裁掉
-  const state = { idx: 'sh', range: '3y', ma: 'ma5' };
+  // z：底部滑块当前的百分比窗口；null 表示还没拖过，回落到 state.range 的预设
+  const state = { idx: 'sh', range: '3y', ma: 'ma5', z: null };
   const SPAN = { '1y': 244, '3y': 732, 'all': null };
-  const i0 = () => (SPAN[state.range] == null ? 0 : Math.max(0, N - SPAN[state.range]));
+  function rangeZoom() {
+    const span = SPAN[state.range];
+    if (span == null || span >= N) return { start: 0, end: 100 };
+    return { start: (1 - span / N) * 100, end: 100 };
+  }
+  const curZoom = () => state.z || rangeZoom();
   const maLabel = () => (state.ma === 'ma20' ? 'MA20' : 'MA5');
   // 均线一律金色虚线：与余额/比率的实线区分开，又不抢指数（雾蓝）的位置
   // 均线用虚线；配色按主线的冷暖反着来——图 2 主线是深蓝，均线用金；
   // 比率图主线本身就是金，均线换成更深的暗金，读起来是"同一条线的平滑版"
-  const maSeries = (arr, a, color) => ({
-    name: maLabel(), type: 'line', yAxisIndex: 0, data: (arr || []).slice(a),
+  const maSeries = (arr, color) => ({
+    name: maLabel(), type: 'line', yAxisIndex: 0, data: arr || [],
     symbol: 'none', z: 5,
     lineStyle: { width: 1.5, color: color || GOLD, type: 'dashed' }
   });
@@ -139,33 +145,46 @@
     nameTextStyle: { ...text, fontSize: 10, color: IDX },
     axisLabel: { ...text, fontSize: 10.5, color: IDX }
   });
-  const zoom = () => [{ type: 'inside', xAxisIndex: [0], start: 0, end: 100 }];
+  // 每张图底部一条时间滑块；inside 保留滚轮/拖拽
+  const zoom = () => {
+    const z = curZoom();
+    return [
+      { type: 'inside', xAxisIndex: [0], start: z.start, end: z.end, minValueSpan: 15 },
+      {
+        type: 'slider', xAxisIndex: [0], start: z.start, end: z.end,
+        height: 16, bottom: 8, borderColor: 'transparent', backgroundColor: '#f5f6fa',
+        fillerColor: 'rgba(0,0,102,.10)', handleStyle: { color: '#9aa3c4' },
+        dataBackground: { lineStyle: { color: '#d4d8e2' }, areaStyle: { color: '#eef0f4' } },
+        selectedDataBackground: { lineStyle: { color: '#8e97b8' }, areaStyle: { color: 'rgba(0,0,102,.06)' } },
+        textStyle: { color: '#a0a7b4', fontSize: 10 },
+        labelFormatter: v => String(v).slice(2, 7).replace('-', '/')
+      }
+    ];
+  };
 
   /* ============ 图 1：融资净买入（柱）+ 指数 ============ */
   const netChart = mk($('#chartNet'), {});
   function renderNet() {
-    const a = i0();
-    const ds = dates.slice(a);
-    const net = (R.net || []).slice(a);
-    const px = idxSeries().slice(a);
+    const net = R.net || [];
+    const px = idxSeries();
     const neg = net.filter(v => v != null && v < 0).length;
     netChart.setOption({
       animation: false,
-      grid: { left: 56, right: 62, top: 30, bottom: 30 },
+      grid: { left: 56, right: 62, top: 30, bottom: 52 },
       legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 16, textStyle: text,
         data: ['融资净买入', '指数'] },
       tooltip: {
         ...tipBase, axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(0,6,40,.04)' } },
         formatter: p => {
           const k = dates.indexOf(p[0].axisValue);
-          const n = net[k - a], x = px[k - a];
+          const n = net[k], x = px[k];
           return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
             + tipRow('融资净买入', n == null ? '—' : num(n, 2) + ' 亿', n == null ? null : (n >= 0 ? '#ffb9c2' : '#8fe0c5'))
             + tipRow('融资余额', (R.bal[k] == null) ? '—' : num(R.bal[k], 2, false) + ' 亿')
             + tipRow('指数', x == null ? '—' : x.toFixed(2));
         }
       },
-      xAxis: xAxis(ds),
+      xAxis: xAxis(dates),
       yAxis: [yAxis('亿元'), idxAxis('点')],
       dataZoom: zoom(),
       series: [
@@ -182,12 +201,10 @@
   /* ============ 图 2：融资余额 + 均线 + 指数 ============ */
   const balChart = mk($('#chartBal'), {});
   function renderBal() {
-    const a = i0();
-    const ds = dates.slice(a);
     const ma = R[state.ma] || [];
     balChart.setOption({
       animation: false,
-      grid: { left: 62, right: 62, top: 30, bottom: 30 },
+      grid: { left: 62, right: 62, top: 30, bottom: 52 },
       legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 16, textStyle: text,
         data: ['融资余额', maLabel(), '指数'] },
       tooltip: {
@@ -199,16 +216,16 @@
             + tipRow('指数', idxSeries()[k] == null ? '—' : idxSeries()[k].toFixed(2));
         }
       },
-      xAxis: xAxis(ds),
+      xAxis: xAxis(dates),
       yAxis: [yAxis('亿元'), idxAxis('点')],
       dataZoom: zoom(),
       series: [
-        { name: '融资余额', type: 'line', yAxisIndex: 0, data: (R.bal || []).slice(a), symbol: 'none', z: 4,
+        { name: '融资余额', type: 'line', yAxisIndex: 0, data: R.bal || [], symbol: 'none', z: 4,
           lineStyle: { width: 2.0, color: BLUE },
           areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: 'rgba(0,0,102,.10)' }, { offset: 1, color: 'rgba(0,0,102,0)' }]) } },
-        maSeries(ma, a),
-        { name: '指数', type: 'line', yAxisIndex: 1, data: idxSeries().slice(a), symbol: 'none', z: 2,
+        maSeries(ma),
+        { name: '指数', type: 'line', yAxisIndex: 1, data: idxSeries(), symbol: 'none', z: 2,
           lineStyle: { width: 1.7, color: IDX, shadowColor: '#fff', shadowBlur: 3 } }
       ]
     }, true);
@@ -219,13 +236,11 @@
     const pickMa = () => ((R2.ma || {})[maKey] || {})[state.ma] || [];
     const c = mk(el, {});
     function draw() {
-      const a = i0();
-      const ds = dates.slice(a);
-      const v = (dataArr || []).slice(a);
-      const px = idxSeries().slice(a);
+      const v = dataArr || [];
+      const px = idxSeries();
       c.setOption({
         animation: false,
-        grid: { left: 54, right: 62, top: 30, bottom: 30 },
+        grid: { left: 54, right: 62, top: 30, bottom: 52 },
         legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 16, textStyle: text,
           data: [name, maLabel(), '指数'] },
         tooltip: {
@@ -238,7 +253,7 @@
               + tipRow('指数', idxSeries()[k] == null ? '—' : idxSeries()[k].toFixed(2));
           }
         },
-        xAxis: xAxis(ds),
+        xAxis: xAxis(dates),
         yAxis: [yAxis(unit), idxAxis('点')],
         dataZoom: zoom(),
         series: [
@@ -247,17 +262,18 @@
             areaStyle: { color: 'rgba(168,137,10,.10)' },
             endLabel: { show: true, distance: 4, fontSize: 10, color: GOLD, fontFamily: 'monospace',
               formatter: p => p.value == null ? '' : p.value.toFixed(2) } },
-          maSeries(pickMa(), a, MA_DARK),
+          maSeries(pickMa(), MA_DARK),
           { name: '指数', type: 'line', yAxisIndex: 1, data: px, symbol: 'none', z: 2,
             lineStyle: { width: 1.7, color: IDX } }
         ]
       }, true);
     }
     draw();
-    return draw;
+    return { draw, inst: c };
   }
-  const redrawRatioMv = ratioChart($('#chartRatioMv'), R2.bal_over_mv, '沪市余额/流通市值', '%', 'bal_over_mv');
-  const redrawRatioBuy = ratioChart($('#chartRatioBuy'), R2.buy_over_turnover, '融资买入/成交额', '%', 'buy_over_turnover');
+  const rMv = ratioChart($('#chartRatioMv'), R2.bal_over_mv, '沪市余额/流通市值', '%', 'bal_over_mv');
+  const rBuy = ratioChart($('#chartRatioBuy'), R2.buy_over_turnover, '融资买入/成交额', '%', 'buy_over_turnover');
+  const redrawRatioMv = rMv.draw, redrawRatioBuy = rBuy.draw;
 
   /* ============ 图 5：分行业融资净买入 ============ */
   const indChart = mk($('#chartInd'), {});
@@ -314,13 +330,23 @@
   /* ---------------- 交互 ---------------- */
   function renderAll() { renderNet(); renderBal(); redrawRatioMv(); redrawRatioBuy(); }
 
+  // 四张图共用同一个日期轴：拖动任一滑块时让其余三张跟着走，
+  // 顺便把窗口记进 state.z，这样切 MA 重绘时不会跳回预设区间
+  const timeCharts = [netChart, balChart, rMv.inst, rBuy.inst];
+  if (echarts.connect) echarts.connect(timeCharts);
+  timeCharts.forEach(c => c.on && c.on('datazoom', () => {
+    const dz = (c.getOption().dataZoom || [])[0] || {};
+    if (dz.start != null && dz.end != null) state.z = { start: dz.start, end: dz.end };
+  }));
+
   $$('#mmIdxSeg button').forEach(b => b.addEventListener('click', () => {
     $$('#mmIdxSeg button').forEach(x => x.classList.remove('on'));
     b.classList.add('on'); state.idx = b.dataset.i; renderAll();
   }));
-  $$('#mmRangeSeg button').forEach(b => b.addEventListener('click', () => {
-    $$('#mmRangeSeg button').forEach(x => x.classList.remove('on'));
-    b.classList.add('on'); state.range = b.dataset.r; renderAll();
+  // 「重置区间」：清掉拖过的窗口，回到默认 3 年
+  $$('#mmResetSeg button').forEach(b => b.addEventListener('click', () => {
+    state.z = null; state.range = b.dataset.r || '3y';
+    renderAll();
   }));
   $$('#mmMaSeg button').forEach(b => b.addEventListener('click', () => {
     $$('#mmMaSeg button').forEach(x => x.classList.remove('on'));

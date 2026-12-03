@@ -15,6 +15,20 @@
     axisLine: { lineStyle: { color: '#e2e4e9' } },
     axisLabel: { ...text, formatter: v => String(v).slice(2, 7).replace('-', '/'), hideOverlap: true },
   });
+  // 底部时间滑块：与两融页保持同一套外观（默认窗口约 1 年）
+  const sliderZoom = (n, span = 244) => {
+    const start = n > span ? (1 - span / n) * 100 : 0;
+    return [
+      { type: 'inside', xAxisIndex: [0], start, end: 100, minValueSpan: 15 },
+      { type: 'slider', xAxisIndex: [0], start, end: 100,
+        height: 16, bottom: 8, borderColor: 'transparent', backgroundColor: '#f5f6fa',
+        fillerColor: 'rgba(0,0,102,.10)', handleStyle: { color: '#9aa3c4' },
+        dataBackground: { lineStyle: { color: '#d4d8e2' }, areaStyle: { color: '#eef0f4' } },
+        selectedDataBackground: { lineStyle: { color: '#8e97b8' }, areaStyle: { color: 'rgba(0,0,102,.06)' } },
+        textStyle: { color: '#a0a7b4', fontSize: 10 },
+        labelFormatter: v => String(v).slice(2, 7).replace('-', '/') }
+    ];
+  };
   const axisY = (name) => ({
     type: 'value', name, nameTextStyle: { ...text, fontSize: 10, color: '#a0a7b4' },
     splitLine: { lineStyle: { color: '#eef0f3' } }, axisLabel: text,
@@ -253,15 +267,16 @@
         </div>`).join('');
     }
 
-    // 期货持仓量
+    // 期货持仓量：默认近 1 年，下方滑块可调到全样本
     mk('#chartOi', {
       animation: false,
-      grid,
+      grid: { ...grid, bottom: 52 },
       legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 14, textStyle: text,
         data: ['IF', 'IH', 'IC', 'IM'].map(p => PROD_NAME[p]) },
       tooltip: { ...tipBase, valueFormatter: v => v === null ? '—' : Math.round(v).toLocaleString('zh-CN') },
       xAxis: axisX(D.dates),
       yAxis: axisY('手'),
+      dataZoom: sliderZoom(D.dates.length),
       series: ['IF', 'IH', 'IC', 'IM'].filter(p => D.basis[p]).map(p => ({
         name: PROD_NAME[p], type: 'line', data: D.basis[p].oi, symbol: 'none',
         lineStyle: { width: 1.6, color: PROD_COLOR[p] },
@@ -326,27 +341,21 @@
     };
 
     if (mktOk && $('#chartMarket')) {
-      const mktState = { range: '1m' };
-      const SPAN = { '1m': 21, '3m': 63 };
+      // 底部滑块取代原来的「近1月/近3月」，默认仍是近 1 月
+      const mktState = { z: { start: Math.max(0, (1 - 21 / mktN) * 100), end: 100 } };
       const inst = mk('#chartMarket');
 
       function drawMkt() {
-        const span = SPAN[mktState.range];
-        const i0 = span ? Math.max(0, mktN - span) : 0;
-        const ds = mktDates.slice(i0);
-        const dd = dMkt.slice(i0);
-        const lastK = ds.length - 1;
-        const absMax = Math.max(1, ...dd.filter(v => v !== null).map(Math.abs));
-        // 稀疏刻度：首 / 中 / 尾，避免十几根柱子挤满标签
-        const pick = new Set([0, Math.floor(lastK / 2), lastK]);
+        const z = mktState.z;
+        const absMax = Math.max(1, ...dMkt.filter(v => v !== null).map(Math.abs));
 
         inst.setOption({
           animation: false,
-          grid: { left: 62, right: 18, top: 30, bottom: 26 },
+          grid: { left: 62, right: 18, top: 30, bottom: 46 },
           tooltip: {
             ...tipBase,
             formatter: p => {
-              const k = i0 + p[0].dataIndex;
+              const k = p[0].dataIndex;
               const d = dMkt[k];
               return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${mktDates[k]}</div>`
                 + `<div style="display:flex;justify-content:space-between;gap:22px"><span>余额日变化</span>`
@@ -356,12 +365,11 @@
             }
           },
           xAxis: {
-            type: 'category', data: ds, boundaryGap: true,
+            type: 'category', data: mktDates, boundaryGap: true,
             axisTick: { show: false }, axisLine: { lineStyle: { color: '#e2e4e9' } },
             axisLabel: {
               ...text, hideOverlap: true,
-              formatter: v => String(v).slice(5).replace('-', '/'),
-              interval: (idx) => pick.has(idx)
+              formatter: v => String(v).slice(5).replace('-', '/')
             }
           },
           yAxis: {
@@ -372,8 +380,17 @@
             axisLabel: { ...text, fontSize: 10, formatter: v => v === 0 ? '0' : v.toFixed(0) },
             axisLine: { show: false }, axisTick: { show: false }
           },
+          dataZoom: [
+            { type: 'inside', xAxisIndex: [0], start: z.start, end: z.end, minValueSpan: 10 },
+            { type: 'slider', xAxisIndex: [0], start: z.start, end: z.end,
+              height: 14, bottom: 6, borderColor: 'transparent', backgroundColor: '#f5f6fa',
+              fillerColor: 'rgba(0,0,102,.10)', handleStyle: { color: '#9aa3c4' },
+              dataBackground: { lineStyle: { color: '#d4d8e2' }, areaStyle: { color: '#eef0f4' } },
+              textStyle: { color: '#a0a7b4', fontSize: 10 },
+              labelFormatter: v => String(v).slice(5).replace('-', '/') }
+          ],
           series: [{
-            name: '余额日变化', type: 'bar', data: dd, barMaxWidth: 6,
+            name: '余额日变化', type: 'bar', data: dMkt, barMaxWidth: 6,
             itemStyle: {
               color: p => (p.value >= 0 ? 'rgba(199,0,11,.78)' : 'rgba(13,122,99,.72)'),
               borderRadius: 1
@@ -388,19 +405,12 @@
         readout(mktN - 1);
       }
 
-      inst.on('mouseover', p => { readout(i0Of(p.dataIndex)); });
+      inst.on('mouseover', p => { readout(p.dataIndex); });
       inst.on('globalout', () => readout(mktN - 1));
-      function i0Of(idx) {
-        const span = SPAN[mktState.range];
-        return (span ? Math.max(0, mktN - span) : 0) + (idx == null ? 0 : idx);
-      }
-
-      $$('#mktRangeSeg button').forEach(b => b.addEventListener('click', () => {
-        $$('#mktRangeSeg button').forEach(x => x.classList.remove('on'));
-        b.classList.add('on');
-        mktState.range = b.dataset.r;
-        drawMkt();
-      }));
+      inst.on('datazoom', () => {
+        const dz = (inst.getOption().dataZoom || [])[0] || {};
+        if (dz.start != null) mktState.z = { start: dz.start, end: dz.end };
+      });
       drawMkt();
     }
 

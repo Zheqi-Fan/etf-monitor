@@ -149,11 +149,6 @@
       </div>
       <div class="mkt-head-right">
         <div class="asof-chip">数据日 <b id="mktAsOf">—</b></div>
-        <div class="seg" id="mktRangeSeg">
-          <button data-r="1m" class="on">近1月</button>
-          <button data-r="3m">近3月</button>
-          <button data-r="all">全部</button>
-        </div>
       </div>
     </div>
     <div class="msegs" id="mktSegs" aria-label="融资余额与变化"></div>
@@ -167,21 +162,21 @@
       <div class="panel-head">
         <div>
           <h2>A股融资净买入 <span>亿元</span><em class="h2sub">当日加杠杆 · 流量</em></h2>
-          <p class="desc">柱＝当日融资买入额 − 融资偿还额（沪深两市合计）。线＝指数（右轴，默认上证综指）。<b>净买入是流量</b>，反映当天有多少新增杠杆资金进场。</p>
+          <p class="desc">柱＝当日融资买入额 − 融资偿还额（沪深两市合计）。线＝指数（右轴，默认上证综指）。<b>净买入是流量</b>，反映当天有多少新增杠杆资金进场。区间在<b>图下方滑块</b>调节（四张图联动），右上角按钮可快速回到近1年/近3年/全部。</p>
         </div>
         <div class="controls">
           <div class="seg" id="mmIdxSeg">
             <button data-i="sh" class="on">上证综指</button>
             <button data-i="hs300">沪深300</button>
           </div>
-          <div class="seg" id="mmRangeSeg">
-            <button data-r="1y">近1年</button>
-            <button data-r="3y" class="on">近3年</button>
-            <button data-r="all">全部</button>
-          </div>
           <div class="seg" id="mmMaSeg">
             <button data-m="ma5" class="on">MA5</button>
             <button data-m="ma20">MA20</button>
+          </div>
+          <div class="seg" id="mmResetSeg">
+            <button data-r="1y">近1年</button>
+            <button data-r="3y">近3年</button>
+            <button data-r="all">全部</button>
           </div>
         </div>
       </div>
