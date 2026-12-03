@@ -213,6 +213,8 @@ def fetch_float_mv(days):
 # ETF / LOF / 封闭式基金的代码前缀。两融标的里既有股票也有基金，
 # 交易所汇总的 rzmre 是两者合计，而 A 股成交额只含股票 —— 两边宇宙不同。
 ETF_PREFIX = r"^(51|52|56|58|15|16|17|18)"
+# |rzmre−rzche − Δrzye| 超过这个阈值就认为是 rzche 打印错误，改用余额差分
+NET_GLITCH = 200e8
 
 
 def fetch_industry(dates):
@@ -278,7 +280,26 @@ def main():
         return 1
     agg = mg.groupby("date", as_index=False)[["rzye", "rzmre", "rzche", "rqye", "rzrqye"]].sum() \
         .sort_values("date").reset_index(drop=True)
-    agg["net"] = agg["rzmre"] - agg["rzche"]
+    # 「融资净买入」有两种算法：
+    #   a) rzmre − rzche（市场惯例）
+    #   b) Δrzye（余额差分，只依赖存量，天然自洽）
+    # 两者绝大多数日子几乎相等（中位差 0.67 亿），但个别交易日 rzche 会打出
+    # 明显错误的值（如 2022-10-24 深市 rzche 1806 亿，而当日余额只增 29 亿）。
+    # 这类日子用 Δ余额 兜底：余额是存量，不会自相矛盾。
+    agg["net_raw"] = agg["rzmre"] - agg["rzche"]
+    agg["dbal"] = agg["rzye"].diff()
+    diff = (agg["net_raw"] - agg["dbal"]).abs()
+    bad = diff > NET_GLITCH
+    agg["net"] = agg["net_raw"].where(~bad, agg["dbal"])
+    net_q = {
+        "patched": int(bad.sum()),
+        "patched_dates": [str(d) for d in agg.loc[bad, "date"]],
+        "median_abs_diff": round(float(diff.median()) / 1e8, 2),
+        "p90_abs_diff": round(float(diff.quantile(0.9)) / 1e8, 2),
+    }
+    if net_q["patched"]:
+        print(f"   [mm] 净买入兜底 {net_q['patched']} 天（rzche 异常）："
+              f"{', '.join(net_q['patched_dates'])}")
     agg["ma20"] = agg["rzye"].rolling(20, min_periods=20).mean()
     agg["ma60"] = agg["rzye"].rolling(60, min_periods=60).mean()
     print(f"   [mm] 两融汇总 {len(agg)} 天 {agg['date'].iloc[0]} ~ {agg['date'].iloc[-1]}")
@@ -342,6 +363,15 @@ def main():
     ratio_ma = {k: {"ma20": _ma(v, 20), "ma60": _ma(v, 60)}
                 for k, v in (("bal_over_mv", ratio_mv), ("buy_over_turnover", ratio_buy))}
 
+    # 净买入口径说明：把两种算法的实测差异写出来
+    calib_net = (
+        "融资净买入＝rzmre(买入额)−rzche(偿还额)，与「融资余额日变化」互为交叉校验："
+        f"两者中位差 {net_q['median_abs_diff']} 亿元、90 分位 {net_q['p90_abs_diff']} 亿元"
+        f"（差额来自转融通、担保物与利息）。"
+        f"有 {net_q['patched']} 个交易日 rzche 明显异常（与余额变动差超过 200 亿），"
+        "已改用余额差分兜底" + (f"：{', '.join(net_q['patched_dates'])}" if net_q["patched"] else "")
+    )
+
     ind_dates = dates[-2:]
     industry, etf_share = fetch_industry(ind_dates)
 
@@ -372,9 +402,8 @@ def main():
                 "industry": "Tushare margin_detail + stock_basic.industry",
             },
             "caliber": [
-                "融资余额＝沪深两所 rzye 合计（北交所 2023-02-13 起才有两融、占比 0.3%，有则并入）；"
-                "融资净买入＝rzmre(买入额)−rzche(偿还额)，"
-                "已用 rzye_t ≈ rzye_{t−1}+净买入 校验，偏差 0.002%~0.02%（残差来自转融通与担保物）",
+                "融资余额＝沪深两所 rzye 合计（北交所 2023-02-13 起才有两融、占比 0.3%，有则并入）",
+                calib_net,
                 "A股成交额＝上证综指 amount + 深证综指 amount，与主看板同口径。"
                 "已用 daily 逐股汇总交叉验证：沪市差 0.01%、深市差 0.005%（残差为综指含 B 股）。"
                 "北交所成交额 167 亿既不在综指内、也不在分母里",
@@ -385,6 +414,7 @@ def main():
                 "分行业＝逐股 (rzmre−rzche)，仅保留能匹配 stock_basic 的标的，自动剔除 ETF/基金/转债",
             ],
             "etf_share": etf_share,
+            "net_quality": net_q,
             "unavailable": [
                 "当日参与两融交易的投资者数量 / 两融存量投资者数量（中证金融月度统计，网关无此接口）",
                 "有融资融券负债的投资者数量（同上）",

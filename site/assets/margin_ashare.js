@@ -198,6 +198,36 @@
     }, true);
   }
 
+  /* ---- 余额读数条：余额 / 5 日变化 / 20 日变化 + 连续天数 ---- */
+  (function balSegs() {
+    const box = $('#mmBalSegs'), tail = $('#mmBalStreak');
+    if (!box) return;
+    const bal = R.bal || [], bN = bal.length, i = bN - 1;
+    const d5 = i >= 5 && bal[i] != null && bal[i - 5] != null ? bal[i] - bal[i - 5] : null;
+    const d20 = i >= 20 && bal[i] != null && bal[i - 20] != null ? bal[i] - bal[i - 20] : null;
+    const cell = (label, v, tint) =>
+      `<div class="mseg"><label>${label}</label>`
+      + `<b class="${tint && v != null ? (v > 0 ? 'pos' : v < 0 ? 'neg' : '') : ''}">${num(v, 2, tint)}`
+      + `<small>亿元</small></b></div>`;
+    box.innerHTML = cell('融资余额', bal[i], false)
+      + cell('5 日变化', d5, true) + cell('20 日变化', d20, true);
+
+    if (!tail) return;
+    let k = i, c = 0;
+    while (k > 0 && bal[k] != null && bal[k - 1] != null) {
+      const up = bal[k] - bal[k - 1];
+      if (up === 0) break;
+      if (c === 0) c = up > 0 ? 1 : -1;
+      else if ((up > 0 ? 1 : -1) !== c) break;
+      k--;
+      if (k === 0) break;
+    }
+    const n = Math.abs(i - k);
+    tail.textContent = n >= 2
+      ? `　当前连续 ${n} 日${c > 0 ? '增加' : '减少'}。`
+      : '';
+  })();
+
   /* ============ 图 2：融资余额 + 均线 + 指数 ============ */
   const balChart = mk($('#chartBal'), {});
   function renderBal() {

@@ -121,7 +121,7 @@
   <div class="sec-div">
     <span class="sd-num">02 / MARKET</span>
     <h2>全市场两融</h2>
-    <p>沪深两市融资口径的流量、存量与杠杆强度——核心池杠杆读数所处的背景环境。</p>
+    <p>沪深两市融资口径的流量、存量与杠杆强度——核心池杠杆读数所处的背景环境。余额的日变化与净买入是同一件事的两种算法（相关系数 0.92），只保留净买入，余额水平另有一图。</p>
   </div>
 
   <section class="panel caliber">
@@ -141,23 +141,6 @@
 
 
 <div class="rows">
-  <section class="panel mkt-panel">
-    <div class="panel-head">
-      <div>
-        <h2>融资余额变化 <span>亿元</span><em class="h2sub">存量日变动</em></h2>
-        <p class="desc" id="mktStreak">—</p>
-      </div>
-      <div class="mkt-head-right">
-        <div class="asof-chip">数据日 <b id="mktAsOf">—</b></div>
-      </div>
-    </div>
-    <div class="msegs" id="mktSegs" aria-label="融资余额与变化"></div>
-    <div id="chartMarket" class="chart short"></div>
-    <div class="mkt-readout" id="mktReadout">—</div>
-    <p class="chart-note long"><i style="background:rgba(199,0,11,.28)"></i>
-      <b>怎么看：</b>柱子＝全市场融资余额（沪深两市合计）较前一交易日的变动，红增绿减。柱子的<b>方向与连续性</b>比高度更重要——连续 3 天以上同向才构成趋势，单日跳动多为噪声。<b>5 日 / 20 日变化</b>剔掉了单日噪声：两者同向为负，才是杠杆在系统性撤离。逻辑上，全市场融资余额是风险偏好的背景变量，它决定了个股与 ETF 的两融读数处于什么环境；余额创新高而日变化转负，通常是杠杆开始松动的第一信号。</p>
-  </section>
-
     <section class="panel">
       <div class="panel-head">
         <div>
@@ -189,9 +172,10 @@
       <div class="panel-head">
         <div>
           <h2>A股融资余额与均线 <span>亿元</span><em class="h2sub">杠杆存量</em></h2>
-          <p class="desc">实线＝融资余额（存量），虚线＝均线（右上角可切 MA20 / MA60，默认 MA20）。线＝指数（右轴）。<b>余额是存量</b>，均线用于剔除短期波动看趋势。</p>
+          <p class="desc">实线＝融资余额（存量），虚线＝均线（右上角可切 MA20 / MA60，默认 MA20）。线＝指数（右轴）。<b>余额是存量</b>，均线用于剔除短期波动看趋势。<span id="mmBalStreak"></span></p>
         </div>
       </div>
+      <div class="msegs" id="mmBalSegs" aria-label="融资余额与变化"></div>
       <div id="chartBal" class="chart mid" role="img" aria-label="A股融资余额与均线，叠加指数"></div>
       <p class="chart-note long"><i style="background:rgba(0,0,102,.55)"></i>
         <b>怎么看：</b>余额与均线的交叉判断杠杆周期——余额上穿均线是加杠杆起点，下穿是去杠杆起点。MA20 反应快、抓拐点但假信号多；MA60 慢半拍、更适合确认中期趋势。余额创新高但 MA60 走平，说明中期增量已经放缓，是杠杆见顶的早期特征。</p>
