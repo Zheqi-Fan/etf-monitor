@@ -5,7 +5,9 @@
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 
   const RED = '#c7000b', GREEN = '#0d7a63', BLUE = '#000066', GOLD = '#a8890a';
-  const GREY = '#b3b9c6';
+  // 指数是双轴里的"背景"序列，用中性色但不能太淡：
+  // 原 #b3b9c6 对白底只有 1.97:1（网格线级别），叠在余额的深蓝面积上更糊
+  const IDX = '#5f6fa0';   // 对白底 4.92:1
   const text = { color: '#69707f', fontSize: 11, fontFamily: '-apple-system,PingFang SC,sans-serif' };
   const tipBase = {
     trigger: 'axis', backgroundColor: 'rgba(0,0,45,.95)', borderWidth: 0,
@@ -113,8 +115,8 @@
   }, opt || {});
   const idxAxis = name => yAxis(name, {
     position: 'right', splitLine: { show: false },
-    nameTextStyle: { ...text, fontSize: 10, color: GREY },
-    axisLabel: { ...text, color: GREY }
+    nameTextStyle: { ...text, fontSize: 10, color: IDX },
+    axisLabel: { ...text, fontSize: 10.5, color: IDX }
   });
   const zoom = () => [{ type: 'inside', xAxisIndex: [0], start: 0, end: 100 }];
 
@@ -149,8 +151,8 @@
         { name: '融资净买入', type: 'bar', yAxisIndex: 0, data: net, barMaxWidth: 6, z: 3,
           itemStyle: { color: p => (p.value == null ? 'transparent' : (p.value >= 0 ? 'rgba(199,0,11,.72)' : 'rgba(13,122,99,.68)')) } },
         { name: '指数', type: 'line', yAxisIndex: 1, data: px, symbol: 'none', z: 4,
-          lineStyle: { width: 1.4, color: GREY, type: 'dashed' },
-          endLabel: { show: true, distance: 4, fontSize: 10, color: GREY, fontFamily: 'monospace',
+          lineStyle: { width: 1.7, color: IDX },
+          endLabel: { show: true, distance: 4, fontSize: 10.5, color: IDX, fontFamily: 'monospace',
             formatter: p => p.value == null ? '' : p.value.toFixed(0) } }
       ]
     }, true);
@@ -186,7 +188,7 @@
         { name: 'MA20', type: 'line', yAxisIndex: 0, data: (R.ma20 || []).slice(a), symbol: 'none', z: 5,
           lineStyle: { width: 1.6, color: GOLD, type: 'dashed' } },
         { name: '指数', type: 'line', yAxisIndex: 1, data: idxSeries().slice(a), symbol: 'none', z: 2,
-          lineStyle: { width: 1.2, color: GREY, type: 'dotted' } }
+          lineStyle: { width: 1.7, color: IDX, shadowColor: '#fff', shadowBlur: 3 } }
       ]
     }, true);
   }
@@ -222,7 +224,7 @@
             endLabel: { show: true, distance: 4, fontSize: 10, color: GOLD, fontFamily: 'monospace',
               formatter: p => p.value == null ? '' : p.value.toFixed(2) } },
           { name: '指数', type: 'line', yAxisIndex: 1, data: px, symbol: 'none', z: 2,
-            lineStyle: { width: 1.2, color: GREY, type: 'dotted' } }
+            lineStyle: { width: 1.7, color: IDX } }
         ]
       }, true);
     }
