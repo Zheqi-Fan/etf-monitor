@@ -141,7 +141,25 @@ def build_crowding(payload):
     long["rzye_yi"] = pd.to_numeric(long["rzye"], errors="coerce") / 1e8
     long["rqye_yi"] = pd.to_numeric(long["rqye"], errors="coerce") / 1e8
 
+    # 覆盖率：某日有多少只 ETF 有数据。缺只时直接把余额相加会无声低估
+    # （2026-12-02 就发布过只有 16/20 只的合计，比真实值少约 22 亿），
+    # 所以不足阈值的日期一律置空，让图上留白而不是画出一个假的低点。
+    expect = len(core)
+    # 分母只算「当天已上市」的只数：563300 从 2023-10、159338/563360 从 2025-01
+    # 才有两融数据，用固定 20 当分母会把它们上市前的历史整段误判为覆盖不足。
+    started = long.groupby("code")["date"].min()
+    per_date = long.groupby("date")["code"].nunique()
+    eligible = pd.Series(
+        [int((started <= d).sum()) for d in sorted(per_date.index)],
+        index=sorted(per_date.index))
     agg = long.groupby("date", as_index=False)[["rzye_yi", "rqye_yi"]].sum().sort_values("date")
+    agg["n_etf"] = agg["date"].map(per_date).fillna(0).astype(int)
+    agg["n_elig"] = agg["date"].map(eligible).fillna(0).astype(int)
+    bad = agg["n_etf"] < (agg["n_elig"] * 0.9).round().clip(lower=1)
+    if bad.any():
+        print(f"   [crowd] {int(bad.sum())} 个交易日覆盖不足（占当日已上市只数 <90%），已置空："
+              f"{list(agg.loc[bad, 'date'])[-3:]}")
+        agg.loc[bad, ["rzye_yi", "rqye_yi"]] = None
 
     # 对齐核心池规模（%）
     aum = pd.DataFrame({"date": payload["dates"], "aum": payload["total"]["aum"]}).dropna()
@@ -164,10 +182,20 @@ def build_crowding(payload):
     else:
         agg["mkt_rzye"] = None
 
-    # 个股截面：两融是 T+1 表，各 ETF 入库时间参差，取各自最新一条，
-    # 否则个别产品晚一天就会把整个截面裁成只剩几只。
-    last_day = long["date"].max()
-    snap = (long.sort_values("date").groupby("code").tail(1)
+    # 个股截面必须落在「同一天」，否则合计是把不同日期的余额相加。
+    # 从最新日往回找第一个覆盖达标的日期（个别产品晚一天时不至于只剩几只）。
+    # 截面合计要求「满覆盖」：单只缺失也可能是 50 亿量级（159915 融资余额 52 亿），
+    # 90% 的宽容阈值只用于时序图（容忍 T+1 逐只到达的时间差）。
+    full_days = [d for d in per_date.index if per_date[d] == eligible.get(d, 0)]
+    ok_days = [d for d in per_date.index
+               if per_date[d] >= max(1, round(eligible.get(d, 0) * 0.9))]
+    last_day = max(full_days) if full_days else (max(ok_days) if ok_days else None)
+    if last_day is None:
+        print("   [crowd] 无任何交易日覆盖达标，跳过拥挤度")
+        return None
+    if not full_days:
+        print("   [crowd] 无满覆盖交易日，截面退回最近的 ≥90% 日")
+    snap = (long[long["date"] == last_day]
                 .groupby("code", as_index=False)[["rzye_yi", "rqye_yi"]].sum())
     rows = []
     for e in meta:
@@ -185,6 +213,8 @@ def build_crowding(payload):
         })
     rows.sort(key=lambda x: -(x["rz"] or 0))
     return {"series": agg, "etfs": rows, "asof": last_day,
+            "n_etf": int(len(snap)),
+            "expect": int(eligible.get(last_day, expect)),
             "mkt_dates": mkt_dates, "mkt_vals": mkt_vals}
 
 
@@ -299,6 +329,7 @@ def main():
         doc["crowding"] = {
             "dates": cdates,
             "asof": crowd["asof"],
+            "n_etf": crowd.get("n_etf"), "expect": crowd.get("expect"),
             "rz": [_r(v, 2) for v in agg["rzye_yi"]],
             "rq": [_r(v, 2) for v in agg["rqye_yi"]],
             "rz_pct": [_r(v, 3) for v in agg["rz_pct"]],

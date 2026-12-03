@@ -159,8 +159,14 @@
     const mktAsOf = (C.mkt_dates && C.mkt_dates.length) ? C.mkt_dates[C.mkt_dates.length - 1] : null;
     const derivAsOf = (D.meta && D.meta.end) || null;
     const set = (id, v) => { const e = $(id); if (e) e.textContent = v || '—'; };
+    // 覆盖只数：缺 ETF 时合计会偏小，必须让读者看得见
+    const cov = (C.expect && C.n_etf != null)
+      ? ` <em class="${C.n_etf < C.expect ? 'warn' : ''}">${C.n_etf}/${C.expect} 只</em>` : '';
+    const setHtml = (id, v) => { const e = $(id); if (e) e.innerHTML = v; };
     set('#crowdDate', C.asof);
     set('#marginAsOf', C.asof);
+    setHtml('#marginCov', cov || '—');
+    setHtml('#crowdCov', cov || '—');
     set('#oiAsOf', derivAsOf);
     set('#heroMktAsOf', mktAsOf);
     set('#heroDerivAsOf', derivAsOf);
