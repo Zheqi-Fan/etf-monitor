@@ -38,7 +38,7 @@
   const dates = D.dates || [];
   const N = dates.length;
   const M = D.meta || {};
-  const I = D.index || {}, R = D.rz || {}, R2 = D.ratio || {}, RQ = D.rq || {};
+  const I = D.index || {}, R = D.rz || {}, R2 = D.ratio || {}, RQ = D.rq || {}, T = D.total || {};
   // 融券断点（转融券暂停）之后的样本，用于分位数
   const rqFrom = RQ.regime_from || '2025-01-01';
   const rqIdx = dates.map((d, k) => (d >= rqFrom ? k : -1)).filter(k => k >= 0);
@@ -87,7 +87,9 @@
     const rqb = RQ.bal || [];
     const nv = lastVal(net), rqv = lastVal(rqb);
     const items = [
-      { label: '融资余额', v: lastVal(bal), unit: '亿元', sub: '存量 · 沪深两市合计', noSign: true, color: BLUE },
+      { label: '两融余额合计', v: lastVal(T.bal), unit: '亿元',
+        sub: `融资 ${num(lastVal(bal), 0, false)} + 融券 ${num(lastVal(RQ.bal), 0, false)}`,
+        noSign: true, color: BLUE },
       { label: '融资净买入', v: nv, unit: '亿元',
         sub: `当日流量 · ${pctile(net, nv)} 分位`, color: (nv || 0) >= 0 ? RED : GREEN },
       { label: '净买入 / 成交额', v: lastVal(nover), unit: '%',
@@ -288,6 +290,16 @@
       <p class="sc-todo"><b>怎么做：</b>${todo}</p>`;
   })();
 
+  /* 总量图的一行读数：当前值 + 距峰值 */
+  (function totalNote() {
+    const el = $('#mmTotalNote');
+    if (!el || T.cur == null) return;
+    const drop = T.from_peak_pct;
+    el.innerHTML = `当前 <b>${num(T.cur, 0, false)} 亿</b>，`
+      + `距 ${T.peak_date} 的峰值 ${num(T.peak, 0, false)} 亿 `
+      + `<b class="${drop < 0 ? 'neg' : 'pos'}">${drop > 0 ? '+' : ''}${drop.toFixed(1)}%</b>。`;
+  })();
+
   /* ---- 余额读数条：余额 / 5 日变化 / 20 日变化 + 连续天数 ---- */
   (function balSegs() {
     const box = $('#mmBalSegs'), tail = $('#mmBalStreak');
@@ -316,6 +328,59 @@
     tail.textContent = n >= 2
       ? `　当前连续 ${n} 日${c > 0 ? '增加' : '减少'}。`
       : '';
+  })();
+
+  /* ============ 图 1b：两融余额合计（融资 + 融券） ============ */
+  (function totalChart() {
+    const el = $('#chartTotal');
+    if (!el) return;
+    const tb = T.bal || [];
+    if (!tb.some(v => v != null)) { return; }
+    const c = mk(el, {});
+    function draw() {
+      c.setOption({
+        animation: false,
+        grid: { left: 62, right: 62, top: 30, bottom: 52 },
+        legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 16, textStyle: text,
+          data: ['两融余额合计', '指数'] },
+        tooltip: {
+          ...tipBase, formatter: p => {
+            const k = dates.indexOf(p[0].axisValue);
+            const t = tb[k], rzv = (R.bal || [])[k], rqv = (RQ.bal || [])[k];
+            const share = (t && rqv != null) ? (rqv / t * 100) : null;
+            return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
+              + tipRow('两融余额合计', t == null ? '—' : num(t, 2, false) + ' 亿')
+              + tipRow('　融资余额', rzv == null ? '—' : num(rzv, 2, false) + ' 亿')
+              + tipRow('　融券余额', rqv == null ? '—' : num(rqv, 2, false) + ' 亿')
+              + tipRow('　融券占比', share == null ? '—' : share.toFixed(2) + '%')
+              + tipRow('指数', (I.sh || [])[k] == null ? '—' : I.sh[k].toFixed(2));
+          }
+        },
+        xAxis: xAxis(dates),
+        yAxis: [yAxis('亿元'), idxAxis('点')],
+        dataZoom: zoom(),
+        series: [
+          { name: '两融余额合计', type: 'line', yAxisIndex: 0, data: tb, symbol: 'none', z: 4,
+            lineStyle: { width: 2.0, color: BLUE },
+            areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(0,0,102,.13)' }, { offset: 1, color: 'rgba(0,0,102,0)' }]) },
+            markPoint: T.peak_date ? {
+              symbol: 'pin', symbolSize: 34, z: 6,
+              itemStyle: { color: 'rgba(199,0,11,.82)' },
+              label: { fontSize: 9, color: '#fff', formatter: '峰值' },
+              data: [{ coord: [T.peak_date, T.peak], value: T.peak }]
+            } : undefined },
+          { name: '指数', type: 'line', yAxisIndex: 1, data: idxSeries(), symbol: 'none', z: 2,
+            lineStyle: { width: 1.7, color: IDX } }
+        ]
+      }, true);
+    }
+    draw();
+    extraTimeCharts.push(c);
+    c.on && c.on('datazoom', () => {
+      const dz = (c.getOption().dataZoom || [])[0] || {};
+      if (dz.start != null) state.z = { start: dz.start, end: dz.end };
+    });
   })();
 
   /* ============ 图 2：融资余额 + 均线 + 指数 ============ */

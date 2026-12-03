@@ -342,6 +342,15 @@ def main():
         sse_bal_map = {d: float(v) / 1e8 for d, v in s0.items()}
 
     bal = [round(v / 1e8, 2) for v in agg["rzye"]]
+    # 两融余额合计 = 融资 + 融券，就是媒体每天引用的那个「两融余额」。
+    # 逐行校验过 rzrqye == rzye + rqye，差额恒为 0。
+    total_bal = [round(v / 1e8, 2) for v in agg["rzrqye"]]
+    pk = int(pd.Series(total_bal).idxmax())
+    total_meta = {
+        "peak": total_bal[pk], "peak_date": str(agg["date"].iloc[pk]),
+        "cur": total_bal[-1],
+        "from_peak_pct": round((total_bal[-1] / total_bal[pk] - 1) * 100, 2),
+    }
     net = [round(v / 1e8, 2) for v in agg["net"]]
     buy = [round(v / 1e8, 2) for v in agg["rzmre"]]
 
@@ -416,6 +425,8 @@ def main():
             },
             "caliber": [
                 "融资余额＝沪深两所 rzye 合计（北交所 2023-02-13 起才有两融、占比 0.3%，有则并入）",
+                "两融余额合计＝rzrqye＝融资余额＋融券余额，即媒体每天引用的「两融余额」。"
+                "已逐行校验 rzrqye − (rzye＋rqye) 恒为 0",
                 calib_net,
                 "A股成交额＝上证综指 amount + 深证综指 amount，与主看板同口径。"
                 "已用 daily 逐股汇总交叉验证：沪市差 0.01%、深市差 0.005%（残差为综指含 B 股）。"
@@ -449,6 +460,7 @@ def main():
                   "ma": ratio_ma},
         "rq": {"bal": rq_bal, "net": rq_net,
                "regime_from": RQ_REGIME_FROM},
+        "total": {"bal": total_bal, **total_meta},
         "industry": {"dates": ind_dates, "data": industry},
     }
 
@@ -461,6 +473,8 @@ def main():
 
     print(f"   最新 {dates[-1]}: 融资余额 {bal[-1]:,.2f} 亿  净买入 {net[-1]:+,.2f} 亿  "
           f"MA20 {doc['rz']['ma20'][-1]:,.2f} / MA60 {doc['rz']['ma60'][-1]:,.2f} 亿")
+    print(f"   两融余额合计 {total_meta['cur']:,.2f} 亿   峰值 {total_meta['peak']:,.2f} "
+          f"({total_meta['peak_date']})   距峰值 {total_meta['from_peak_pct']:+.1f}%")
     print(f"   融券余额 {rq_bal[-1]:,.2f} 亿   净卖出 {rq_net[-1]:+,.4f} 亿股"
           f"   净买入/成交额 {net_over_turnover[-1]:.3f}%")
     if ratio_mv[-1] is not None:
