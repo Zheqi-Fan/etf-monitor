@@ -121,7 +121,7 @@
   <div class="sec-div">
     <span class="sd-num">02 / MARKET</span>
     <h2>全市场两融</h2>
-    <p>沪深两市融资口径的流量、存量与杠杆强度——核心池杠杆读数所处的背景环境。余额的日变化与净买入是同一件事的两种算法（相关系数 0.92），只保留净买入，余额水平另有一图。</p>
+    <p>沪深两市融资与融券的流量、存量与杠杆强度——核心池杠杆读数所处的背景环境。杠杆水平用<b>两融余额 ÷ 全A流通市值</b>，与媒体口径一致。</p>
   </div>
 
   <section class="panel caliber">
@@ -211,13 +211,14 @@
     <section class="panel">
       <div class="panel-head">
         <div>
-          <h2>融资余额 / 流通市值 <span>%</span><em class="h2sub">杠杆水平</em></h2>
-          <p class="desc"><b>沪市口径</b>：沪市融资余额 ÷ 上证综指流通市值，分子分母同市场。虚线＝均线（MA20 / MA60），线＝指数（右轴）。</p>
+          <h2>两融余额 / A股流通市值 <span>%</span><em class="h2sub">杠杆水平</em></h2>
+          <p class="desc"><b>分子是两融余额</b>（融资＋融券），不是只有融资；分母是<b>全 A 流通市值</b>（沪深主板＋科创板＋创业板）。虚线＝均线（MA20 / MA60），线＝指数（右轴）。</p>
         </div>
       </div>
-      <div id="chartRatioMv" class="chart mid" role="img" aria-label="沪市融资余额占上证综指流通市值比重，叠加均线与指数"></div>
+      <div id="chartRatioMv" class="chart mid" role="img" aria-label="两融余额占A股流通市值比重，叠加均线与指数"></div>
+      <div class="bandbar" id="mmBandBar" aria-hidden="true"></div>
       <p class="chart-note long"><i style="background:rgba(168,137,10,.35)"></i>
-        <b>怎么看：</b>斜率比水平更重要——占比抬升而指数横盘，是杠杆资金在悄悄积累；占比回落而指数上涨，说明这轮涨靠存量资金、没有杠杆助推。水平值只和自身历史比（2022 年以来 1.55%~2.46%，中位 1.97%），<b>2% 与常说的「全 A 两融 2.4%」口径不同，不能直接比</b>。</p>
+        <b>怎么看：</b>先看条带位置判断风险档位，再看斜率判断方向。占比抬升而指数横盘，是杠杆在悄悄积累;占比回落而指数上涨，说明这轮涨靠存量资金、没有杠杆助推。<b>注意区间阈值是经验值</b>，2022 年以来样本最高只到 2.94%，所以我们从未进入过 3.2% 以上的两档——那两档是为 2015 式杠杆牛市准备的对照刻度。</p>
     </section>
 
     <section class="panel">

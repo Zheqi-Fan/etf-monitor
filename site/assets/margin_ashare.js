@@ -5,6 +5,10 @@
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 
   const RED = '#c7000b', GREEN = '#0d7a63', BLUE = '#000066', GOLD = '#a8890a';
+  // 杠杆档位的底色（很淡，只做背景提示，不抢主线的视觉重量）
+  const BAND_FILL = ['rgba(13,122,99,.07)', 'rgba(0,0,102,.05)',
+    'rgba(168,137,10,.10)', 'rgba(200,110,20,.10)', 'rgba(199,0,11,.11)'];
+  const BAND_SOLID = ['#0d7a63', '#000066', '#a8890a', '#c86e14', '#c7000b'];
   // 指数是双轴里的"背景"序列，用中性灰而不是蓝：
   // 融资余额是深 navy(#000066)，雾蓝与它同色系、明度也接近（L 0.0096 vs 0.1634），
   // 叠在余额的面积填充上分不清。改中性灰后靠"饱和度差"区分，一眼可辨。
@@ -83,7 +87,7 @@
     const kp = $('#mmKpis');
     if (!kp) return;
     const bal = R.bal || [], net = R.net || [];
-    const rmv = R2.bal_over_mv || [], nover = R2.net_over_turnover || [];
+    const rmv = R2.total_over_mv || [], nover = R2.net_over_turnover || [];
     const rqb = RQ.bal || [];
     const nv = lastVal(net), rqv = lastVal(rqb);
     const items = [
@@ -94,7 +98,7 @@
         sub: `当日流量 · ${pctile(net, nv)} 分位`, color: (nv || 0) >= 0 ? RED : GREEN },
       { label: '净买入 / 成交额', v: lastVal(nover), unit: '%',
         sub: `相对化 · ${pctile(nover, lastVal(nover))} 分位`, noSign: true, color: RED },
-      { label: '余额 / 流通市值', v: lastVal(rmv), unit: '%',
+      { label: '两融 / 流通市值', v: lastVal(rmv), unit: '%',
         sub: `杠杆水位 · ${pctile(rmv, lastVal(rmv))} 分位`, noSign: true, color: GOLD },
       { label: '融券余额', v: rqv, unit: '亿元',
         sub: `空头存量 · 25 年以来 ${rqBalPct(rqv) === null ? '—' : rqBalPct(rqv) + ' 分位'}`, noSign: true, color: GREEN },
@@ -226,7 +230,7 @@
   (function scene() {
     const box = $('#mmScene');
     if (!box) return;
-    const net = R.net || [], rq = RQ.net || [], px = I.sh || [], rmv = R2.bal_over_mv || [];
+    const net = R.net || [], rq = RQ.net || [], px = I.sh || [], rmv = R2.total_over_mv || [];
     const i = N - 1;
     if (i < 21 || net[i] == null) return;
     const sumN = (a, w) => {
@@ -456,7 +460,87 @@
     draw();
     return { draw, inst: c };
   }
-  const rMv = ratioChart($('#chartRatioMv'), R2.bal_over_mv, '沪市余额/流通市值', '%', 'bal_over_mv');
+  /* ============ 图 4：两融余额 / 全A流通市值（带杠杆档位底色） ============ */
+  function bandRatioChart(el, maKey) {
+    const dataArr = (maKey === 'total_over_mv' ? R2.total_over_mv : R2.bal_over_mv) || [];
+    const BANDS = (R2.bands || []);
+    const pickMa = () => ((R2.ma || {})[maKey] || {})[state.ma] || [];
+    const c = mk(el, {});
+    const NAME = '两融/流通市值';
+
+    // 横向色带：用 markArea 让档位直接铺在图上，不用来回对照图例
+    const areas = BANDS.map((b, k) => ([
+      { yAxis: b.lo, itemStyle: { color: BAND_FILL[k] || BAND_FILL[1] } },
+      { yAxis: Math.min(b.hi, 99) },
+    ]));
+
+    function draw() {
+      c.setOption({
+        animation: false,
+        grid: { left: 54, right: 62, top: 30, bottom: 52 },
+        legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 16, textStyle: text,
+          data: [NAME, maLabel(), '指数'] },
+        tooltip: {
+          ...tipBase, formatter: p => {
+            const k = dates.indexOf(p[0].axisValue);
+            const m = pickMa()[k], v = dataArr[k];
+            const b = v == null ? null : BANDS.find(x => v >= x.lo && v < x.hi);
+            return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
+              + tipRow(NAME, v == null ? '—' : v.toFixed(2) + '%')
+              + tipRow(maLabel(), m == null ? '—' : m.toFixed(2) + '%')
+              + tipRow('档位', b ? b.name : '—', b ? BAND_SOLID[BANDS.indexOf(b)] : null)
+              + tipRow('指数', (I.sh || [])[k] == null ? '—' : I.sh[k].toFixed(2));
+          }
+        },
+        xAxis: xAxis(dates),
+        yAxis: [yAxis('%'), idxAxis('点')],
+        dataZoom: zoom(),
+        series: [
+          { name: NAME, type: 'line', yAxisIndex: 0, data: dataArr, symbol: 'none', z: 4,
+            lineStyle: { width: 2.0, color: GOLD },
+            markArea: { silent: true, data: areas },
+            endLabel: { show: true, distance: 4, fontSize: 10, color: GOLD, fontFamily: 'monospace',
+              formatter: p => p.value == null ? '' : p.value.toFixed(2) } },
+          maSeries(pickMa(), MA_DARK),
+          { name: '指数', type: 'line', yAxisIndex: 1, data: idxSeries(), symbol: 'none', z: 2,
+            lineStyle: { width: 1.7, color: IDX } }
+        ]
+      }, true);
+    }
+    draw();
+    return { draw, inst: c };
+  }
+
+  /* ---- 档位色条：把「现在在哪一格」摊开在图上 ---- */
+  (function bandBar() {
+    const box = $('#mmBandBar');
+    const BANDS = R2.bands || [], series = R2.total_over_mv || [];
+    if (!box || !BANDS.length) return;
+    const v = lastVal(series);
+    if (v == null) return;
+    const TOP = 5.0;   // 色条右端封顶 5%（4% 以上已属极值，再往上没有分辨率意义）
+    const cur = BANDS.find(b => v >= b.lo && v < b.hi) || BANDS[BANDS.length - 1];
+    const segs = BANDS.map((b, k) => {
+      const hi = Math.min(b.hi, TOP), w = (hi - b.lo) / TOP * 100;
+      return `<span class="bb-seg" style="flex:0 0 ${w}%;background:${BAND_FILL[k]}"></span>`;
+    }).join('');
+    const labs = BANDS.map(b => {
+      const hi = Math.min(b.hi, TOP), w = (hi - b.lo) / TOP * 100;
+      return `<span class="bb-lab" style="flex:0 0 ${w}%">${b.name}</span>`;
+    }).join('');
+    const edge = (v - cur.lo) < 0.03 && cur.lo > 0;
+    box.innerHTML = `
+      <div class="bb-head">
+        <b style="color:${BAND_SOLID[BANDS.indexOf(cur)]}">${v.toFixed(2)}%</b>
+        <span>当前档位：<b>${cur.name}</b> · ${cur.note}</span>
+        ${edge ? `<em>刚过 ${cur.lo.toFixed(1)}% 这条线</em>` : ''}
+      </div>
+      <div class="bb-track">${segs}</div>
+      <div class="bb-labels">${labs}</div>
+      <span class="bb-mark" style="left:${(Math.min(v, TOP) / TOP * 100).toFixed(2)}%"></span>`;
+  })();
+
+  const rMv = bandRatioChart($('#chartRatioMv'), 'total_over_mv');
   const rBuy = ratioChart($('#chartRatioBuy'), R2.buy_over_turnover, '融资买入/成交额', '%', 'buy_over_turnover');
   const redrawRatioMv = rMv.draw, redrawRatioBuy = rBuy.draw;
 

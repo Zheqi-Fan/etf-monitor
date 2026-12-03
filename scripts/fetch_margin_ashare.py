@@ -48,6 +48,9 @@ SSE_MV_CSV = os.path.join(RAW, "sse_float_mv.csv")
 MV_CSV = os.path.join(RAW, "ashare_float_mv.csv")
 PART_CSV = os.path.join(RAW, "ashare_float_mv_part.csv")
 BASIC_CSV = os.path.join(RAW, "stock_basic.csv")
+# 全 A 流通市值（板块汇总口径），与逐股 daily_basic 汇总等价但快两个数量级
+MVINFO_CSV = os.path.join(RAW, "ashare_float_mv_info.csv")
+A_BOARDS = ("SH_A", "SH_STAR", "SZ_MAIN", "SZ_GEM")
 
 START = "20220101"
 EXCHANGES = ["SSE", "SZSE", "BSE"]
@@ -168,6 +171,52 @@ def fetch_sse_float_mv():
     return out
 
 
+def fetch_ashare_float_mv():
+    """全 A 流通市值（亿元），沪深主板＋科创板＋创业板。
+
+    `daily_info` 按日返回各板块汇总，一次可覆盖约 330 个交易日，
+    全历史几次调用就够 —— 比逐股汇总 daily_basic（10.4 秒/天）快两个数量级。
+    已与 daily_basic 逐股汇总交叉验证：2026-12-02 差 0.24 万亿，
+    正好是北交所（daily_info 不含），占比 0.3%。
+    """
+    old = pd.read_csv(MVINFO_CSV) if os.path.exists(MVINFO_CSV) else pd.DataFrame(columns=["date", "float_mv"])
+    have = set(old["date"].astype(str)) if len(old) else set()
+    cal = ts._query("trade_cal", {"exchange": "SSE", "start_date": START,
+                                  "end_date": datetime.now().strftime("%Y%m%d"), "is_open": "1"}, "cal_date")
+    opens = sorted(cal["cal_date"].astype(str))
+    iso = lambda d: f"{d[:4]}-{d[4:6]}-{d[6:]}"
+    need = [d for d in opens if iso(d) not in have]
+    if not need:
+        print(f"   [mm] 全A流通市值已覆盖 {len(have)} 天")
+        return old
+    rows = []
+    CHUNK = 300
+    for k in range(0, len(need), CHUNK):
+        part = need[k:k + CHUNK]
+        try:
+            df = ts._query("daily_info", {"start_date": part[0], "end_date": part[-1]},
+                           "trade_date,ts_code,float_mv")
+        except Exception as e:
+            print(f"   [mm] daily_info {part[0]}~{part[-1]} 失败 {str(e)[:50]}")
+            continue
+        if not len(df):
+            continue
+        df = df[df["ts_code"].isin(A_BOARDS)].copy()
+        df["float_mv"] = pd.to_numeric(df["float_mv"], errors="coerce")
+        g = df.groupby("trade_date")["float_mv"].sum()
+        for d, v in g.items():
+            if pd.notna(v):
+                rows.append({"date": iso(str(d)), "float_mv": round(float(v), 2)})
+        time.sleep(0.3)
+    if not rows:
+        return old
+    out = pd.concat([old, pd.DataFrame(rows)], ignore_index=True) if len(old) else pd.DataFrame(rows)
+    out = out.drop_duplicates("date", keep="last").sort_values("date")
+    out.to_csv(MVINFO_CSV, index=False)
+    print(f"   [mm] 全A流通市值 {len(out)} 天（本次补 {len(rows)}）")
+    return out
+
+
 def fetch_float_mv(days):
     """全 A 流通市值（万亿）。逐日缓存，只补缺失日。"""
     old = pd.read_csv(MV_CSV) if os.path.exists(MV_CSV) else pd.DataFrame(columns=["date", "float_mv"])
@@ -218,6 +267,14 @@ NET_GLITCH = 200e8
 # 融券口径在 2024-07 转融券暂停后发生结构性断点（余额 716 亿 → 104 亿），
 # 分位数只在断点之后算，否则「现在 306 亿 = 48.6 分位」是拿两个时代比
 RQ_REGIME_FROM = "2025-01-01"
+# 两融余额 / 流通市值 的经验区间（市场通行说法，按全 A 口径标定）
+BANDS = [
+    {"lo": 0.0, "hi": 2.0, "name": "偏底部", "note": "需等余额止跌回升确认"},
+    {"lo": 2.0, "hi": 2.5, "name": "常态中枢", "note": "风险不算极端"},
+    {"lo": 2.5, "hi": 3.2, "name": "偏热", "note": "结构性高位风险上升"},
+    {"lo": 3.2, "hi": 4.0, "name": "警惕过热", "note": "杠杆过热"},
+    {"lo": 4.0, "hi": 99.0, "name": "历史极值", "note": "顶部信号很强"},
+]
 
 
 def fetch_industry(dates):
@@ -313,6 +370,7 @@ def main():
 
     # 杠杆率主口径：沪市（口径严格匹配），1 次调用、全历史
     sse_mv = pd.DataFrame(columns=["date", "float_mv"]) if args.no_mv else fetch_sse_float_mv()
+    mvinfo = pd.DataFrame(columns=["date", "float_mv"]) if args.no_mv else fetch_ashare_float_mv()
     # 全A口径：逐日汇总 5,600 只，慢（约 4~15 秒/天），按需回补
     mv = fetch_float_mv(args.mv_days) if args.mv_days > 0 else pd.DataFrame(columns=["date", "float_mv"])
 
@@ -354,14 +412,17 @@ def main():
     net = [round(v / 1e8, 2) for v in agg["net"]]
     buy = [round(v / 1e8, 2) for v in agg["rzmre"]]
 
-    ratio_mv, ratio_mv_all, ratio_buy = [], [], []
+    mv_all_map = dict(zip(mvinfo["date"], mvinfo["float_mv"])) if len(mvinfo) else {}
+    ratio_mv, ratio_mv_all, ratio_buy, ratio_tot = [], [], [], []
     for i, d in enumerate(dates):
         # 主口径：沪市融资余额 / 上证综指流通市值
         fs, bs = ssemap.get(d), sse_bal_map.get(d)
         ratio_mv.append(None if (not fs or not bs) else round(bs / (fs * 1e4) * 100, 3))
-        # 备选：全A（数据不全时为 None）
-        fa = mvmap.get(d)
-        ratio_mv_all.append(None if not fa else round(bal[i] / (fa * 1e4) * 100, 3))
+        # 主口径：两融余额 / 全A流通市值（媒体口径，阈值区间按这个定义）
+        mall = mv_all_map.get(d)
+        ratio_tot.append(None if not mall else round(total_bal[i] / mall * 100, 3))
+        # 参考：融资余额 / 全A流通市值
+        ratio_mv_all.append(None if not mall else round(bal[i] / mall * 100, 3))
         t = turnover[i]
         ratio_buy.append(None if not t else round(buy[i] / t * 100, 3))
 
@@ -383,7 +444,8 @@ def main():
                          for i, t in enumerate(turnover)]
 
     ratio_ma = {k: {"ma20": _ma(v, 20), "ma60": _ma(v, 60)}
-                for k, v in (("bal_over_mv", ratio_mv), ("buy_over_turnover", ratio_buy))}
+                for k, v in (("total_over_mv", ratio_tot), ("bal_over_mv", ratio_mv),
+                             ("buy_over_turnover", ratio_buy))}
 
     # 净买入口径说明：把两种算法的实测差异写出来
     calib_net = (
@@ -432,9 +494,10 @@ def main():
                 "已用 daily 逐股汇总交叉验证：沪市差 0.01%、深市差 0.005%（残差为综指含 B 股）。"
                 "北交所成交额 167 亿既不在综指内、也不在分母里",
                 calib_buy,
-                "杠杆率＝沪市融资余额 / 上证综指流通市值（分子分母同市场，口径严格匹配）。"
-                "没有全 A 指数的流通市值接口（000985/000902/399317 均无数据，深证综指 399106 也不支持），"
-                "全 A 口径需逐日汇总 5,600 只股票，速度不可接受，故未作为主口径",
+                "杠杆率＝两融余额 / 全A流通市值（沪深主板＋科创板＋创业板），与媒体口径一致，"
+                "阈值区间（2.0 / 2.5 / 3.2 / 4.0）就是按这个口径标定的。"
+                "流通市值取自 Tushare daily_info 的板块汇总，"
+                "与逐股 daily_basic 汇总交叉验证差 0.24 万亿（正好是 daily_info 不含的北交所）",
                 "融券净卖出＝融券余量(rqyl)日变化。用股数而不是金额，是为了剔掉标的涨跌——"
                 "余额涨可能只是标的涨价，余量减少才说明空头在回补。"
                 "注意 2024-07 转融券暂停形成口径断点（余额 716 亿 → 104 亿），"
@@ -455,9 +518,10 @@ def main():
         "rz": {"bal": bal, "net": net,
                "ma20": [None if pd.isna(v) else round(v / 1e8, 2) for v in agg["ma20"]],
                "ma60": [None if pd.isna(v) else round(v / 1e8, 2) for v in agg["ma60"]]},
-        "ratio": {"bal_over_mv": ratio_mv, "bal_over_mv_all": ratio_mv_all,
+        "ratio": {"total_over_mv": ratio_tot, "bal_over_mv": ratio_mv,
+                  "bal_over_mv_all": ratio_mv_all,
                   "buy_over_turnover": ratio_buy, "net_over_turnover": net_over_turnover,
-                  "ma": ratio_ma},
+                  "bands": BANDS, "ma": ratio_ma},
         "rq": {"bal": rq_bal, "net": rq_net,
                "regime_from": RQ_REGIME_FROM},
         "total": {"bal": total_bal, **total_meta},
@@ -475,6 +539,11 @@ def main():
           f"MA20 {doc['rz']['ma20'][-1]:,.2f} / MA60 {doc['rz']['ma60'][-1]:,.2f} 亿")
     print(f"   两融余额合计 {total_meta['cur']:,.2f} 亿   峰值 {total_meta['peak']:,.2f} "
           f"({total_meta['peak_date']})   距峰值 {total_meta['from_peak_pct']:+.1f}%")
+    mall_last = mv_all_map.get(dates[-1])
+    if mall_last and ratio_tot[-1] is not None:
+        b = next((x for x in BANDS if x["lo"] <= ratio_tot[-1] < x["hi"]), None)
+        print(f"   两融/全A流通市值 {ratio_tot[-1]:.3f}%（{b['name'] if b else '—'}）"
+              f"   全A流通市值 {mall_last/1e4:.2f} 万亿")
     print(f"   融券余额 {rq_bal[-1]:,.2f} 亿   净卖出 {rq_net[-1]:+,.4f} 亿股"
           f"   净买入/成交额 {net_over_turnover[-1]:.3f}%")
     if ratio_mv[-1] is not None:
