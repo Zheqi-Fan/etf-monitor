@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-03 13:25",
- "asof": "2026-12-02",
+ "generated_at": "2026-12-04 09:09",
+ "asof": "2026-12-03",
  "thresholds": {
   "warn": 1.0,
   "fail": 2.0
