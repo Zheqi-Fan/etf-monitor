@@ -9,6 +9,9 @@
   const latest = D.latest;
 
   const RED = '#c7000b', GREEN = '#0d7a63', BLUE = '#000066', GOLD = '#a8890a';
+  // 指数一律用这个中性灰（与两融页的 IDX 同色）：对白底 4.83:1，
+  // 和深 navy 的累计线、红绿的柱子都不撞色
+  const IDX_LINE = '#6b7280';
 
   function num(v, d = 1, sign = true) {
     if (v === null || v === undefined || Number.isNaN(v)) return '—';
@@ -174,7 +177,7 @@
   })();
 
   /* ---------------- shared ---------------- */
-  const state = { range: '1y', events: false, tier: 'core', sort: { key: 'flow20', dir: -1 },
+  const state = { range: '1y', events: false, idx: 'sh', tier: 'core', sort: { key: 'flow20', dir: -1 },
     openFams: new Set(), turnIdx: 'sh' };
 
   function startIndex(range) {
@@ -201,6 +204,9 @@
     const flow = slice(D.total.flow, i0);
     const cum = slice(D.total.cum, i0);
     const f20 = slice(D.total.flow20, i0);
+    const idxSrc = state.idx === 'hs300' ? (D.hs300 || []) : (D.sh || []);
+    const idx = slice(idxSrc, i0);
+    const idxLabel = state.idx === 'hs300' ? '沪深300' : '上证综指';
     const evts = state.events
       ? D.meta.events.filter(e => e.date >= dates[0] && e.date <= dates[dates.length - 1]) : [];
 
@@ -229,10 +235,10 @@
 
     mainChart.setOption({
       animation: false,
-      grid: [{ left: 58, right: 68, top: 46, bottom: 54 }],
+      grid: [{ left: 58, right: wide ? 122 : 74, top: 46, bottom: 54 }],
       legend: {
         top: 4, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 18, textStyle: chartText,
-        data: ['单日净流入', '累计净流入', '20 日滚动'],
+        data: ['单日净流入', '累计净流入', '20 日滚动', '指数'],
         selected: { '20 日滚动': false }
       },
       tooltip: {
@@ -242,8 +248,8 @@
         formatter: p => {
           const d = p[0].axisValue;
           const i = D.dates.indexOf(d);
-          const hs = D.hs300[i], hsPrev = D.hs300[i - 1];
-          const chg = (hs && hsPrev) ? ((hs / hsPrev - 1) * 100).toFixed(2) : null;
+          const q = idxSrc[i], qPrev = idxSrc[i - 1];
+          const chg = (q && qPrev) ? ((q / qPrev - 1) * 100).toFixed(2) : null;
           const rows = [
             ['单日净流入', D.total.flow[i], '亿'],
             ['累计净流入', D.total.cum[i], '亿'],
@@ -253,7 +259,8 @@
             + rows.map(([n, v, u]) => `<div style="display:flex;justify-content:space-between;gap:26px;line-height:1.9">
                 <span style="color:#b9bfd6">${n}</span>
                 <b style="font-family:monospace;color:${v >= 0 ? '#ffb9c2' : '#8fe0c5'}">${num(v, 1)} ${u}</b></div>`).join('')
-            + (chg ? `<div style="margin-top:6px;color:#98a0b4;font-size:11px">沪深300 ${chg > 0 ? '+' : ''}${chg}%</div>` : '');
+            + (chg ? `<div style="margin-top:6px;color:#98a0b4;font-size:11px">${idxLabel} `
+                + `${num(q, 2, false)}（${chg > 0 ? '+' : ''}${chg}%）</div>` : '');
         }
       },
       xAxis: [{
@@ -273,6 +280,14 @@
           position: 'right', splitLine: { show: false },
           nameTextStyle: { ...chartText, fontSize: 10, color: BLUE, align: 'right' },
           axisLabel: { ...chartText, color: BLUE }, axisLine: { show: false }, axisTick: { show: false }
+        },
+        {
+          // 指数轴外移，避免和累计净流入的刻度叠在一起；窄屏直接隐藏刻度只留线
+          type: 'value', name: '指数', nameLocation: 'end', nameGap: 10, show: wide,
+          position: 'right', offset: wide ? 52 : 0, splitLine: { show: false },
+          nameTextStyle: { ...chartText, fontSize: 10, color: IDX_LINE, align: 'right' },
+          axisLabel: { ...chartText, fontSize: 10.5, color: IDX_LINE },
+          axisLine: { show: false }, axisTick: { show: false }
         }
       ],
       dataZoom: [
@@ -303,6 +318,12 @@
           name: '20 日滚动', type: 'line', yAxisIndex: 0, data: f20,
           symbol: 'none', z: 4,
           lineStyle: { width: 1.6, color: GOLD, type: 'dashed' }
+        },
+        {
+          // z 压在柱子下面：指数只是参照，不能抢净申赎的视觉重心
+          name: '指数', type: 'line', yAxisIndex: 2, data: idx,
+          symbol: 'none', z: 1, smooth: false,
+          lineStyle: { width: 1.7, color: IDX_LINE }
         }
       ]
     }, true);
@@ -436,8 +457,7 @@
   })();
 
   const turnChart = mk($('#chartTurnover'), {});
-  // 成交额图叠加的指数：与两融页同一套「中性灰 = 基准指数」的视觉约定
-  const IDX_LINE = '#6b7280';
+  // 成交额图叠加的指数与主图共用同一套「中性灰 = 基准指数」的视觉约定
   const idxName = () => (state.turnIdx === 'hs300' ? '沪深300' : '上证综指');
   const idxArr = () => (state.turnIdx === 'hs300' ? (D.hs300 || []) : (D.sh || []));
 
@@ -710,6 +730,10 @@
     renderMain(); renderTurnover(); plSetRange();
   }));
   $('#evtToggle').addEventListener('change', e => { state.events = e.target.checked; renderMain(); });
+  $$('#idxSeg button').forEach(b => b.addEventListener('click', () => {
+    $$('#idxSeg button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on'); state.idx = b.dataset.i; renderMain();
+  }));
   $$('#turnIdxSeg button').forEach(b => b.addEventListener('click', () => {
     $$('#turnIdxSeg button').forEach(x => x.classList.remove('on'));
     b.classList.add('on'); state.turnIdx = b.dataset.i; renderTurnover();

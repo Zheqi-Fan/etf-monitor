@@ -86,6 +86,10 @@
           <h3>每日估算净申赎（监控组合合计） <span>亿元</span></h3>
         </div>
         <div class="controls">
+          <div class="seg" id="idxSeg">
+            <button data-i="sh" class="on">上证综指</button>
+            <button data-i="hs300">沪深300</button>
+          </div>
           <div class="seg" id="rangeSeg">
             <button data-r="1y" class="on">近1年</button>
             <button data-r="3y">近3年</button>
@@ -95,9 +99,9 @@
           <label class="switch"><input type="checkbox" id="evtToggle">事件</label>
         </div>
       </div>
-      <div id="chartMain" class="chart main" role="img" aria-label="每日估算净申赎：柱为单日净流入（红正绿负），线为累计净流入"></div>
+      <div id="chartMain" class="chart main" role="img" aria-label="每日估算净申赎：柱为单日净流入（红正绿负），蓝线为累计净流入，灰线为指数"></div>
       <div class="chart-note long">
-        <div>柱＝单日净流入（左轴，红正绿负）；线＝累计净流入（右轴，2018 年以来累计）。<b>20 日滚动默认隐藏</b>，点图例可打开。<br>
+        <div>柱＝单日净流入（左轴，红正绿负）；蓝线＝累计净流入（内侧右轴，2018 年以来累计）；<b>灰线＝指数</b>（外侧右轴，右上角可切上证综指 / 沪深300）。<b>20 日滚动默认隐藏</b>，点图例可打开。<br>
         <i class="sw"></i>灰色阴影为 ETF 代理“低信号期”（2018-01 至 2023-10-22）：该阶段相关机构主要增持个股与银行股权，ETF 份额变化的信息量很低。默认的近 1 年区间不涉及，缩放到 2023 年之前才会出现。</div>
       </div>
     </div>
