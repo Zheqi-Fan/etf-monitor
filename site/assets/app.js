@@ -282,9 +282,11 @@
           axisLabel: { ...chartText, color: BLUE }, axisLine: { show: false }, axisTick: { show: false }
         },
         {
-          // 指数轴外移，避免和累计净流入的刻度叠在一起；窄屏直接隐藏刻度只留线
+          // 指数轴外移，避免和累计净流入的刻度叠在一起；窄屏直接隐藏刻度只留线。
+          // scale:true 让刻度贴着当前可见区间自适应——否则 ECharts 默认把数值轴拉到 0，
+          // 指数就成了一根压在图顶的平线（两融页的 idxAxis 也是这么设的）
           type: 'value', name: '指数', nameLocation: 'end', nameGap: 10, show: wide,
-          position: 'right', offset: wide ? 52 : 0, splitLine: { show: false },
+          position: 'right', offset: wide ? 52 : 0, splitLine: { show: false }, scale: true,
           nameTextStyle: { ...chartText, fontSize: 10, color: IDX_LINE, align: 'right' },
           axisLabel: { ...chartText, fontSize: 10.5, color: IDX_LINE },
           axisLine: { show: false }, axisTick: { show: false }
