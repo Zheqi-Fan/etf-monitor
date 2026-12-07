@@ -22,13 +22,20 @@ LOG = os.path.join(ROOT, "logs", "update.log")
 TIMEOUT = 900
 
 
+STAGE_TIMES = []
+
+
 def _run(cmd, timeout, log, env=None):
-    """执行命令并把输出写入日志；超时返回 None。"""
+    """执行命令并把输出写入日志；超时返回 None。同时记录每段的墙钟耗时。"""
+    label = os.path.basename(cmd[1]).replace(".py", "") if len(cmd) > 1 else cmd[0]
+    t = time.time()
     try:
         r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
+        STAGE_TIMES.append((label, time.time() - t, "timeout"))
         log.write(f"TIMEOUT after {timeout}s: {' '.join(cmd)}\n")
         return None
+    STAGE_TIMES.append((label, time.time() - t, "ok" if r.returncode == 0 else "failed"))
     if r.stdout:
         log.write(r.stdout)
     if r.stderr:
@@ -278,6 +285,9 @@ def main():
         if rc == 0:
             log.write("\n--- fetch_margin_ashare ---\n")
             log.flush()
+            rp = _run([sys.executable, "scripts/fetch_pledge.py"], 900, log)
+            log.write(f"PLEDGE {'ok' if rp is not None and rp.returncode == 0 else 'failed'}\n")
+            log.flush()
             rm = _run([sys.executable, "scripts/fetch_margin_ashare.py", "--mv-days", "0"], 600, log)
             log.write(f"MARGIN {'ok' if rm is not None and rm.returncode == 0 else 'failed'}\n")
             log.flush()
@@ -313,6 +323,14 @@ def main():
                 pub = "netlify_failed"
         else:
             pub = publish(log)
+        if STAGE_TIMES:
+            total = sum(x[1] for x in STAGE_TIMES) or 1
+            log.write("\n--- 各段耗时 ---\n")
+            for name, sec, st in sorted(STAGE_TIMES, key=lambda x: -x[1]):
+                log.write(f"{name:22s} {sec:7.1f}s  {sec / total * 100:5.1f}%  {st}\n")
+            extra["stages"] = {n: round(s, 1) for n, s, _ in STAGE_TIMES}
+            log.flush()
+
         log.write(f"\nPUBLISH {pub}\n")
         log.flush()
 
