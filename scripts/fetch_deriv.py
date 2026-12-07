@@ -40,6 +40,10 @@ def build_basis(force=False):
     """主力合约年化基差。主力 = 当日持仓量最大的合约。"""
     out = {}
     all_dates = set()
+
+    # 预扫：先把四个品种的合约表拿到，再一次性批量拉所有在交易合约的日线。
+    # 原来逐合约请求 16 次，单次 15s 上下，占了本脚本四分之一的时间。
+    plans, live_all = {}, []
     for prod, meta in ds.FUT_PRODUCTS.items():
         spot = ds.index_close(meta["index"]).rename(columns={"close": "spot"})
         if not len(spot):
@@ -48,14 +52,21 @@ def build_basis(force=False):
         contracts = ds.fetch_contracts(prod, START)
         if not len(contracts):
             continue
-        expiry = dict(zip(contracts["ts_code"], contracts["delist_date"]))
-
-        frames = []
         # 已摘牌超过 5 天的合约不会再有新数据：只读缓存，完全不发请求
         cutoff = (pd.Timestamp.today() - pd.Timedelta(days=5)).strftime("%Y-%m-%d")
         # delist_date 是 YYYYMMDD，必须先格式化再比较，否则会误判为全部“未到期”
         delist = pd.to_datetime(contracts["delist_date"], format="%Y%m%d").dt.strftime("%Y-%m-%d")
         live = set(contracts.loc[delist >= cutoff, "ts_code"])
+        plans[prod] = dict(spot=spot, contracts=contracts, live=live,
+                           expiry=dict(zip(contracts["ts_code"], contracts["delist_date"])))
+        live_all.extend(sorted(live))
+    if live_all:
+        ds.prefetch_fut_daily(live_all, START, force)
+
+    for prod, plan in plans.items():
+        spot, contracts, live = plan["spot"], plan["contracts"], plan["live"]
+        expiry = plan["expiry"]
+        frames = []
         calls = 0
         for i, code in enumerate(contracts["ts_code"]):
             cache = os.path.join(ds.RAW, f"fut_{code.replace('.', '_')}.csv")
@@ -64,7 +75,8 @@ def build_basis(force=False):
                     df = pd.read_csv(cache)
                 else:
                     df = ds.fetch_fut_daily(code, START, force=force)
-                    calls += 1
+                    if code not in ds._BATCHED_FUT:
+                        calls += 1
             except Exception as e:
                 print(f"   [basis] {code} 抓取失败 {str(e)[:60]}")
                 continue
@@ -115,6 +127,8 @@ def build_basis(force=False):
 def build_crowding(payload):
     """核心池 ETF 两融余额 + 期货持仓量。金额统一为亿元。"""
     core = [e for e in payload["etfs"] if e.get("tier") == 1]
+    # 逐只查 20 次要 340s+，margin_detail 支持 ts_code 逗号列表，一次搞定
+    ds.prefetch_margin(core, START)
     frames, meta = [], []
     for e in core:
         df = None
@@ -231,12 +245,15 @@ def build_citic_net_short(days=40):
         hist = pd.read_csv(cache)
     last = hist["date"].max() if len(hist) else "2018-01-01"
     start = (pd.to_datetime(last) - pd.Timedelta(days=10)).strftime("%Y%m%d")
+    # 这段时间已经入过库的日期不再重抓：原来每次固定回补 10 天，工作日每天一次
+    # fut_holding 请求（单次 30s 上下），占了本脚本三分之一的耗时
+    have = set(hist["date"]) if len(hist) else set()
     rows = {}
     # 逐日抓（fut_holding 需要 trade_date + exchange，且 symbol 过滤不生效）
     from datetime import date as _d, timedelta as _td
     d = _d.today()
     while d.strftime("%Y%m%d") >= start:
-        if d.weekday() < 5:
+        if d.weekday() < 5 and d.strftime("%Y-%m-%d") not in have:
             try:
                 df = ts._query("fut_holding",
                                {"trade_date": d.strftime("%Y%m%d"), "exchange": "CFFEX"},

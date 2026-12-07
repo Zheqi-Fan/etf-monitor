@@ -62,6 +62,89 @@ def _merge_write(path, old, new, subset=("date",), sort="date"):
     return df
 
 
+# ------------------------------------------------------------ 批量预取
+# Tushare 的 fut_daily / margin_detail 都支持 ts_code 逗号列表。逐只查要
+# 16+20 次往返，单次 15s 上下，是 fetch_deriv 八九分钟的主要来源；批量后各 1 次。
+_BATCHED_FUT = set()
+_BATCHED_MG = set()
+
+
+def _common_start(paths_cols, start, back_days):
+    """各缓存里的最早最新日期往前推 back_days，且不早于 start。"""
+    lasts = []
+    for path, cols in paths_cols:
+        old = _read(path, cols)
+        if not len(old):
+            return None
+        lasts.append(pd.to_datetime(old["date"].max()))
+    s = min(lasts) - pd.Timedelta(days=back_days)
+    return max(pd.Timestamp(start), s)
+
+
+def prefetch_fut_daily(codes, start, force=False):
+    """一次请求取回多个期货合约的日线。返回 True 表示批量成功。"""
+    if force or not codes or not ts.enabled():
+        return False
+    pc = [(os.path.join(RAW, f"fut_{c.replace('.', '_')}.csv"), ["date"]) for c in codes]
+    s = _common_start(pc, start, 10)
+    if s is None or (pd.Timestamp.today().normalize() - s).days > 400:
+        return False
+    try:
+        df = ts._query("fut_daily",
+                       {"ts_code": ",".join(codes), "start_date": _ymd(s), "end_date": _ymd(date.today())},
+                       "trade_date,ts_code,close,settle,oi,vol")
+    except Exception as e:
+        print(f"   [batch] 期货日线批量失败，回退逐只：{str(e)[:50]}")
+        return False
+    if df.empty:
+        _BATCHED_FUT.update(codes)
+        return True
+    df = df.rename(columns={"trade_date": "date"})
+    df["date"] = pd.to_datetime(df["date"], format="%Y%m%d").dt.strftime("%Y-%m-%d")
+    for c in ("close", "settle", "oi", "vol"):
+        df[c] = pd.to_numeric(df[c], errors="coerce")
+    cols = ["date", "close", "settle", "oi", "vol"]
+    for code, g in df.groupby("ts_code"):
+        g = g.dropna(subset=["close"])[cols]
+        path = os.path.join(RAW, f"fut_{code.replace('.', '_')}.csv")
+        _merge_write(path, _read(path, cols), g)
+        _BATCHED_FUT.add(code)
+    return True
+
+
+def prefetch_margin(etfs, start, force=False):
+    """一次请求取回全部 ETF 的两融明细。返回 True 表示批量成功。"""
+    if force or not etfs or not ts.enabled():
+        return False
+    cols = ["date", "rzye", "rqye", "rzmre", "rzrqye"]
+    pc = [(os.path.join(RAW, f"margin_{e['code']}.csv"), ["date"]) for e in etfs]
+    s = _common_start(pc, start, 10)
+    if s is None or (pd.Timestamp.today().normalize() - s).days > 400:
+        return False
+    codes = [e["code"] + (".SH" if e["ex"] == "SH" else ".SZ") for e in etfs]
+    try:
+        df = ts._query("margin_detail",
+                       {"ts_code": ",".join(codes), "start_date": _ymd(s), "end_date": _ymd(date.today())},
+                       "trade_date,ts_code,rzye,rqye,rzmre,rzrqye")
+    except Exception as e:
+        print(f"   [batch] 两融明细批量失败，回退逐只：{str(e)[:50]}")
+        return False
+    if df.empty:
+        _BATCHED_MG.update(e["code"] for e in etfs)
+        return True
+    df = df.rename(columns={"trade_date": "date"})
+    df["date"] = pd.to_datetime(df["date"], format="%Y%m%d").dt.strftime("%Y-%m-%d")
+    for c in cols[1:]:
+        df[c] = pd.to_numeric(df[c], errors="coerce")
+    ex_of = {e["code"] + (".SH" if e["ex"] == "SH" else ".SZ"): e["code"] for e in etfs}
+    for tc, g in df.groupby("ts_code"):
+        code = ex_of[tc]
+        path = os.path.join(RAW, f"margin_{code}.csv")
+        _merge_write(path, _read(path, cols), g[cols])
+        _BATCHED_MG.add(code)
+    return True
+
+
 # ---------------------------------------------------------------- 期货合约
 def fetch_contracts(prefix, window_start):
     """某品种在 window_start 之后仍有交易的合约清单（按月，约 3-4 个/月）。"""
@@ -84,6 +167,8 @@ def fetch_fut_daily(ts_code_, start, end=None, force=False):
     """单合约日线（收盘/结算/持仓量）。"""
     path = os.path.join(RAW, f"fut_{ts_code_.replace('.', '_')}.csv")
     cols = ["date", "close", "settle", "oi", "vol"]
+    if not force and ts_code_ in _BATCHED_FUT:
+        return _read(path, cols)
     old = pd.DataFrame() if force else _read(path, cols)
     start_ = start
     if len(old):
@@ -109,6 +194,8 @@ def fetch_margin(code, ex, start):
     """单只 ETF 的融资融券明细。金额单位统一为元。"""
     path = os.path.join(RAW, f"margin_{code}.csv")
     cols = ["date", "rzye", "rqye", "rzmre", "rzrqye"]
+    if code in _BATCHED_MG:
+        return _read(path, cols)
     old = _read(path, cols)
     start_ = start
     if len(old):

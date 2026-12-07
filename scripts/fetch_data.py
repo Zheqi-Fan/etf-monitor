@@ -190,13 +190,13 @@ def attach_intraday(payload):
     """为每只 ETF 附加最新数据日的 5 分钟走势。"""
     target = payload["meta"]["end"]
     print(f"⑥ 抓取 {target} 的日内走势（5 分钟）…")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        res = list(pool.map(lambda e: fetch_intraday(e["code"], e["ex"], target), payload["etfs"]))
     ok = 0
-    for e in payload["etfs"]:
-        d = fetch_intraday(e["code"], e["ex"], target)
+    for e, d in zip(payload["etfs"], res):
         if d:
             e["intraday"] = d
             ok += 1
-        time.sleep(0.15)
     print(f"   {ok}/{len(payload['etfs'])} 只有日内数据")
 
 
@@ -228,69 +228,81 @@ def fetch_kline(secid, cid, beg=None, force=False):
     return df
 
 
+def _verify_one(e, since, warn, fail):
+    """单只 ETF 的交叉校验。可并发调用：get() 每次用独立连接，没有共享 Session。"""
+    code, ex = e["code"], e["ex"]
+    ts = read_cache(f"ts_share_{code}", ["date", "shares_wan", "nav", "aum_wan"])
+    if ts.empty:
+        return None
+    ts = ts.copy()
+    ts["date"] = ts["date"].astype(str)
+    ts["shares_yi"] = pd.to_numeric(ts["shares_wan"], errors="coerce") / 1e4
+    ts["nav"] = pd.to_numeric(ts["nav"], errors="coerce")
+    ts["scale_yi"] = ts["shares_yi"] * ts["nav"]
+    ts = ts[ts["date"] >= since].dropna(subset=["shares_yi", "nav"])
+    if ts.empty:
+        return None
+
+    share_dev, nav_dev, src = [], [], "—"
+    # 上交所源已停用（出口 IP 被其 WAF 封禁），沪市只做新浪净值校验；深市仍用深交所份额
+    if ex == "SZ":
+        src = "深交所份额"
+        try:
+            prov = fetch_szse_shares(code, since, TODAY)
+            if not prov.empty:
+                prov = prov.copy()
+                prov["date"] = prov["date"].astype(str)
+                prov["shares_yi_prov"] = pd.to_numeric(prov["shares_wan"], errors="coerce") / 1e4
+                m = ts.merge(prov[["date", "shares_yi_prov"]], on="date")
+                share_dev = [abs(r["shares_yi"] - r["shares_yi_prov"]) / r["shares_yi_prov"] * 100
+                             for _, r in m.iterrows() if r["shares_yi_prov"]]
+        except Exception as err:
+            print(f"   [VERIFY {code}] 深交所份额校验失败: {str(err)[:50]}")
+    else:
+        src = "新浪净值"
+
+    try:
+        pn = fetch_nav(code)
+        if not pn.empty:
+            pn = pn.copy()
+            pn["date"] = pn["date"].astype(str)
+            pn = pn.rename(columns={"nav": "nav_sina"})
+            m = ts.merge(pn[["date", "nav_sina"]], on="date")
+            nav_dev = [abs(r["nav"] - r["nav_sina"]) / r["nav_sina"] * 100
+                       for _, r in m.iterrows() if r["nav_sina"]]
+    except Exception as err:
+        print(f"   [VERIFY {code}] 新浪净值校验失败: {str(err)[:50]}")
+
+    share_max = round(max(share_dev), 3) if share_dev else None
+    nav_max = round(max(nav_dev), 3) if nav_dev else None
+    worst = max([x for x in (share_max, nav_max) if x is not None], default=None)
+    status = "ok" if worst is None or worst < warn else ("warn" if worst < fail else "fail")
+    return dict(code=code, name=e["name"], exch=ex, source=src, days=len(share_dev),
+                share_dev_pct=share_max, nav_dev_pct=nav_max, status=status,
+                _last=ts["date"].max())
+
+
 def verify_sources(days=8, warn=1.0, fail=2.0):
     """用交易所规模/份额与新浪净值交叉验证 Tushare 主源。
 
     只读校验，不修改主数据。返回报告 dict，并写入 data/verification.json。
+    每只 ETF 要打 1~2 个交易所/新浪接口，串行 20 只要 40s+，这里并发到 4 路。
     """
     print("④ 交叉验证（交易所 / 新浪）…")
     since = (pd.Timestamp(TODAY) - pd.Timedelta(days=days * 3)).strftime("%Y-%m-%d")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        got = list(pool.map(lambda e: _verify_one(e, since, warn, fail), config.CORE))
+
     items, asof = [], ""
-
-    for e in config.CORE:
-        code, ex = e["code"], e["ex"]
-        ts = read_cache(f"ts_share_{code}", ["date", "shares_wan", "nav", "aum_wan"])
-        if ts.empty:
+    for it in got:
+        if not it:
             continue
-        ts = ts.copy()
-        ts["date"] = ts["date"].astype(str)
-        ts["shares_yi"] = pd.to_numeric(ts["shares_wan"], errors="coerce") / 1e4
-        ts["nav"] = pd.to_numeric(ts["nav"], errors="coerce")
-        ts["scale_yi"] = ts["shares_yi"] * ts["nav"]
-        ts = ts[ts["date"] >= since].dropna(subset=["shares_yi", "nav"])
-        if ts.empty:
-            continue
-        asof = max(asof, ts["date"].max())
-
-        share_dev, nav_dev, src = [], [], "—"
-        # 上交所源已停用（出口 IP 被其 WAF 封禁），沪市只做新浪净值校验；深市仍用深交所份额
-        if ex == "SZ":
-            src = "深交所份额"
-            try:
-                prov = fetch_szse_shares(code, since, TODAY)
-                if not prov.empty:
-                    prov = prov.copy()
-                    prov["date"] = prov["date"].astype(str)
-                    prov["shares_yi_prov"] = pd.to_numeric(prov["shares_wan"], errors="coerce") / 1e4
-                    m = ts.merge(prov[["date", "shares_yi_prov"]], on="date")
-                    share_dev = [abs(r["shares_yi"] - r["shares_yi_prov"]) / r["shares_yi_prov"] * 100
-                                 for _, r in m.iterrows() if r["shares_yi_prov"]]
-            except Exception as err:
-                print(f"   [VERIFY {code}] 深交所份额校验失败: {str(err)[:50]}")
-        else:
-            src = "新浪净值"
-
-        try:
-            pn = fetch_nav(code)
-            if not pn.empty:
-                pn = pn.copy()
-                pn["date"] = pn["date"].astype(str)
-                pn = pn.rename(columns={"nav": "nav_sina"})
-                m = ts.merge(pn[["date", "nav_sina"]], on="date")
-                nav_dev = [abs(r["nav"] - r["nav_sina"]) / r["nav_sina"] * 100
-                           for _, r in m.iterrows() if r["nav_sina"]]
-        except Exception as err:
-            print(f"   [VERIFY {code}] 新浪净值校验失败: {str(err)[:50]}")
-
-        share_max = round(max(share_dev), 3) if share_dev else None
-        nav_max = round(max(nav_dev), 3) if nav_dev else None
-        worst = max([x for x in (share_max, nav_max) if x is not None], default=None)
-        status = "ok" if worst is None or worst < warn else ("warn" if worst < fail else "fail")
-        items.append(dict(code=code, name=e["name"], exch=ex, source=src,
-                          days=len(share_dev), share_dev_pct=share_max,
-                          nav_dev_pct=nav_max, status=status))
-        print(f"   {code} {e['name'][:12]:<14} 份额偏差 {share_max if share_max is not None else '—':>7}%  "
-              f"净值偏差 {nav_max if nav_max is not None else '—':>7}%  [{status}]")
+        asof = max(asof, it.pop("_last"))
+        items.append(it)
+        sd = it["share_dev_pct"]
+        nd = it["nav_dev_pct"]
+        print(f"   {it['code']} {it['name'][:12]:<14} 份额偏差 {sd if sd is not None else '—':>7}%  "
+              f"净值偏差 {nd if nd is not None else '—':>7}%  [{it['status']}]")
 
     worst = max([x for it in items for x in (it["share_dev_pct"], it["nav_dev_pct"]) if x is not None], default=None)
     overall = "ok" if worst is None or worst < warn else ("warn" if worst < fail else "fail")
