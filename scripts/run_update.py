@@ -262,6 +262,14 @@ def main():
             rf = _run([sys.executable, "scripts/fetch_fomc.py"], 300, log)
             log.write(f"FOMC {'ok' if rf is not None and rf.returncode == 0 else 'failed'}\n")
             log.flush()
+            # 中国政策日历的来源链接会随门户改版失效，而失效是静默的（页面只是点不开）。
+            # 审计只读、不写数据，失败也不阻断发布，但会写进日志和 status。
+            audit = _run([sys.executable,
+                          ".agents/skills/china-policy-calendar/scripts/audit_china_calendar.py"], 180, log)
+            ok = audit is not None and audit.returncode == 0
+            log.write(f"CHINA_CAL_AUDIT {'ok' if ok else 'failed'}\n")
+            extra["china_calendar_audit"] = "ok" if ok else "failed"
+            log.flush()
 
         # 经济数据日历：周历每周变化，7 天内刷新一次即可
         if rc == 0 and _fomc_stale(7):

@@ -206,6 +206,25 @@ RESULT status=ok date=2026-11-17 flow=172.18 flow5=92.52 flow20=3347.85 \
 
 `publish` 的取值：`ok` / `no_change`（数据没变，不产生空提交）/ `push_failed` / `build_failed` / `disabled`（`AUTO_PUBLISH=0`）。
 
+### 中国政策会议日历的维护
+
+中国多数会议没有年初就公布的日期，只有惯例窗口，因此规则固化在 `scripts/fetch_fomc.py` 的
+`CHINA_RULES`（按旬）与 `CHINA_IRREGULAR`（不定期）里，由 `build_china_events()` 按年生成，
+**日常刷新不重新检索日期**。
+
+需要动这套日期的场景（跨年校准、会议日期公布后收窄、新增/删除会议、来源链接失效）统一按
+[`.agents/skills/china-policy-calendar/SKILL.md`](.agents/skills/china-policy-calendar/SKILL.md)
+的流程执行。`fetch_fomc.py` 每 7 天跑一次，跑完会自动调用同目录下的
+`scripts/audit_china_calendar.py` 做一次只读审计（13 个来源 URL 是否 200、页面是否真的含该会议、
+本年窗口是否自洽），结果写进 `update.log` 的 `CHINA_CAL_AUDIT` 行和 `status.json` 的
+`china_calendar_audit` 字段。审计失败不阻断发布，但会在日志里明确标出。
+
+> 让 `skill` 工具能按名字调用时，需把该目录挂到用户作用域：
+> ```bash
+> ln -s "$PWD/.agents/skills/china-policy-calendar" ~/.agents/skills/china-policy-calendar
+> ```
+> 仓库内的副本是唯一源文件，改一处即生效。
+
 ### 失败可见：页面上的更新状态
 
 每次运行都会写两个文件：
