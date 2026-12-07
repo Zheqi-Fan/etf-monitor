@@ -16,7 +16,7 @@ description: Derive and maintain the China policy-meeting calendar (政治局会
 | 会议实际日期已公布，需把粗略窗口收窄 | 按「收窄单场会议」流程 |
 | 新增/删除一个会议项 | 按「新增会议」流程 |
 | 用户反馈来源链接错误或打不开 | 按「修链接」流程，并跑审计脚本 |
-| 每次 `run_update` 前的例行检查 | 跑审计脚本（第 5 步），不重做检索 |
+| 每次刷新前后想确认链接没坏 | 跑审计脚本（第 6 步），不重做检索 |
 
 **日常每日刷新不需要重新检索日期** —— 规则已固化在代码里，`build_china_events()` 每年自动生成。本 skill 只在上述场景动手。
 
@@ -95,10 +95,14 @@ sed -n '/^CHINA_RULES/,/^]/p' scripts/fetch_fomc.py
 
 `note` 必须包含**年份 + 日期**。这是下一次校准时唯一不用重查的信息来源。
 
-**Step 6 — 审计（每次刷新都要跑）**
+**Step 6 — 审计**
+
+`fetch_fomc.py` 每 7 天跑一次，`run_update.py` 在它之后**自动**调用审计，结果见 `update.log`
+的 `CHINA_CAL_AUDIT` 行。手动跑：
 
 ```bash
 python3 .agents/skills/china-policy-calendar/scripts/audit_china_calendar.py
+python3 .agents/skills/china-policy-calendar/scripts/audit_china_calendar.py --no-net  # 离线只查规则自洽
 ```
 
 检查全部 `src_url` 是否为 200、页面是否真的含该会议关键词、本年窗口是否与历史区间自洽。
