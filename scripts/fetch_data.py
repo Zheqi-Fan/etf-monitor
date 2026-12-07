@@ -215,6 +215,9 @@ def fetch_kline(secid, cid, beg=None, force=False):
         for k in (j.get("data") or {}).get("klines", []):
             p = k.split(",")
             rows.append({"date": p[0], "close": float(p[2]), "amount": float(p[6]), "pct": float(p[8])})
+        # 东财 kline 在盘中会带上当日未收盘的 bar（成交额只有半天的量），收盘前不落盘
+        if datetime.now() < datetime.strptime(TODAY + " 15:10", "%Y-%m-%d %H:%M"):
+            rows = [x for x in rows if x["date"] != TODAY]
         new = pd.DataFrame(rows)
     except Exception as e:
         print(f"  [KLINE {cid}] 失败: {str(e)[:60]}")

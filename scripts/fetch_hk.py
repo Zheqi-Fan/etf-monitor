@@ -26,6 +26,7 @@ import requests
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
+RAW = os.path.join(DATA, "raw")
 OUT_JSON = os.path.join(DATA, "hk_data.json")
 OUT_JS = os.path.join(DATA, "hk_data.js")
 OUT_CSV = os.path.join(DATA, "hk.csv")
@@ -122,16 +123,24 @@ def fetch_southbound(pro):
     import pandas as pd
     frames = []
     for y in range(2017, date.today().year + 1):
+        # 按年落盘：网关限流时用上一年度缓存兜底，避免整年南向数据被静默删掉
+        cache = os.path.join(RAW, f"ggt_{y}.csv")
+        got = None
         for attempt in range(3):
             try:
                 df = pro.ggt_daily(start_date=f"{y}0101", end_date=f"{y}1231")
-                if len(df):
-                    frames.append(df)
+                got = df if len(df) else None
                 break
             except Exception as e:
                 if attempt == 2:
                     print(f"  ggt_daily {y} 失败：{str(e)[:60]}")
                 time.sleep(3 * (attempt + 1))
+        if got is not None:
+            got.to_csv(cache, index=False)
+            frames.append(got)
+        elif os.path.exists(cache):
+            frames.append(pd.read_csv(cache, dtype={"trade_date": str}))
+            print(f"  ggt_daily {y} 使用本地缓存")
         time.sleep(0.4)
     if not frames:
         raise RuntimeError("ggt_daily 全部失败")
