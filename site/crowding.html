@@ -40,7 +40,8 @@
         <h1>全市场两融</h1>
         <p class="lede">
           份额回答“谁买了多少”，两融回答“谁借了钱在买、谁在做反向”。<br>
-          融资与融券的<b>流量、存量、杠杆水位与行业流向</b>，加上一个把四个维度合成一句话的场景判定。<br>
+          融资与融券的<b>流量、存量、杠杆水位与行业流向</b>，加上一个把四个维度合成一句话的场景判定；
+          末尾另附<b>全市场股权质押</b>——那是大股东端的另一条杠杆。<br>
           数据日 <b id="mmHeroAsOf">—</b>（交易所汇总，T+1 发布）。
         </p>
       </div>
@@ -202,6 +203,25 @@
   <section class="panel">
     <div class="panel-head">
       <div>
+        <h2>全市场股权质押 <span id="plRange">—</span><em class="h2sub">另一条杠杆 · 大股东融资</em></h2>
+        <p class="desc">
+          两融是<b>投资者</b>借钱买股票，质押是<b>大股东</b>把股票押给券商/银行换钱——两条不同的杠杆。线 1＝<b>质押市值</b>（左轴，亿元），线 2＝<b>质押股数</b>（右轴，亿股）。
+          粒度是每月最后一个统计日（Tushare 按周五发布全市场质押统计），数据日 <b id="plAsOf">—</b>。
+        </p>
+      </div>
+      <div class="rt-meta"><span id="plPeak">—</span></div>
+    </div>
+    <div id="chartPledge" class="chart mid" role="img" aria-label="全市场股权质押市值与质押股数的走势"></div>
+    <p class="chart-note long"><i style="background:rgba(0,0,102,.55)"></i>
+      <b>怎么看：</b>这两条线要一起看，单看任一条都会误判。<b>市值跌而股数不动</b>＝股价在跌（被动缩水），风险在上升；<b>股数在降而市值不动</b>＝大股东在主动解押，风险在下降。
+      <b>2018 年</b>是历史峰值——质押市值 <b id="plPkMv">—</b>、占全市场总股本 <b id="plPkRatio">—</b>，随后监管收紧（减持新规、股权质押新规）与减值出清，两条线一路下行。
+      当前质押比例 <b id="plNowRatio">—</b>、市值 <b id="plNowMv">—</b>，属于<b>系统性风险明显缓释</b>的区间；但绝对规模仍在万亿量级，个别高质押比例个股的风险不会消失。</p>
+  </section>
+
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
         <h2>未提供：投资者数量类指标</h2>
         <p class="desc">这两项数据不在本网关的可得范围内。</p>
       </div>
@@ -234,5 +254,7 @@
 <script src="assets/vendor/echarts.min.js"></script>
 <script src="data/margin_ashare_data.js"></script>
 <script src="assets/margin_ashare.js"></script>
+<script src="data/pledge_data.js"></script>
+<script src="assets/pledge.js"></script>
 </body>
 </html>
