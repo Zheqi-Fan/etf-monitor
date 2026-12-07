@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""衍生品/两融数据管线 → data/deriv_data.json / .js / basis.csv / crowding.csv
+"""衍生品/两融数据管线 → data/deriv_data.json / .js / crowding.csv
 
 两块内容：
-1. 基差：IF/IH/IC/IM 主力合约的年化基差（含期限结构、IM−IF 价差）
-2. 拥挤度：核心池 ETF 的融资/融券余额、期货持仓量、全市场两融余额
+1. 拥挤度：核心池 ETF 的融资/融券余额、全市场两融余额
+2. 中信期货在 IF/IH/IC/IM 上的净空头（首页 KPI 用）
+
+基差（IF/IH/IC/IM 年化基差、期限结构）已于 2026-12 下线：年化在临近到期时
+放大 20~30 倍、主力换月造成跳变、分红未调整，信噪比不支撑每日抓取成本。
 
 设计原则：本脚本失败不应影响主看板发布，因此 run_update.py 里做降级处理。
     python3 fetch_deriv.py            # 增量
@@ -15,7 +18,7 @@ import json
 import os
 import sys
 import time
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 import pandas as pd
 
@@ -34,94 +37,6 @@ def _r(v, n=2):
     if v is None or (isinstance(v, float) and (pd.isna(v) or v in (float("inf"), float("-inf")))):
         return None
     return round(float(v), n)
-
-
-def build_basis(force=False):
-    """主力合约年化基差。主力 = 当日持仓量最大的合约。"""
-    out = {}
-    all_dates = set()
-
-    # 预扫：先把四个品种的合约表拿到，再一次性批量拉所有在交易合约的日线。
-    # 原来逐合约请求 16 次，单次 15s 上下，占了本脚本四分之一的时间。
-    plans, live_all = {}, []
-    for prod, meta in ds.FUT_PRODUCTS.items():
-        spot = ds.index_close(meta["index"]).rename(columns={"close": "spot"})
-        if not len(spot):
-            print(f"   [basis] {prod} 缺少现货序列，跳过")
-            continue
-        contracts = ds.fetch_contracts(prod, START)
-        if not len(contracts):
-            continue
-        # 已摘牌超过 5 天的合约不会再有新数据：只读缓存，完全不发请求
-        cutoff = (pd.Timestamp.today() - pd.Timedelta(days=5)).strftime("%Y-%m-%d")
-        # delist_date 是 YYYYMMDD，必须先格式化再比较，否则会误判为全部“未到期”
-        delist = pd.to_datetime(contracts["delist_date"], format="%Y%m%d").dt.strftime("%Y-%m-%d")
-        live = set(contracts.loc[delist >= cutoff, "ts_code"])
-        plans[prod] = dict(spot=spot, contracts=contracts, live=live,
-                           expiry=dict(zip(contracts["ts_code"], contracts["delist_date"])))
-        live_all.extend(sorted(live))
-    if live_all:
-        ds.prefetch_fut_daily(live_all, START, force)
-
-    for prod, plan in plans.items():
-        spot, contracts, live = plan["spot"], plan["contracts"], plan["live"]
-        expiry = plan["expiry"]
-        frames = []
-        calls = 0
-        for i, code in enumerate(contracts["ts_code"]):
-            cache = os.path.join(ds.RAW, f"fut_{code.replace('.', '_')}.csv")
-            try:
-                if not force and code not in live and os.path.exists(cache):
-                    df = pd.read_csv(cache)
-                else:
-                    df = ds.fetch_fut_daily(code, START, force=force)
-                    if code not in ds._BATCHED_FUT:
-                        calls += 1
-            except Exception as e:
-                print(f"   [basis] {code} 抓取失败 {str(e)[:60]}")
-                continue
-            if len(df):
-                df = df.copy()
-                df["code"] = code
-                df["delist"] = expiry.get(code)
-                frames.append(df[["date", "code", "close", "settle", "oi", "delist"]])
-            if i % 20 == 19:
-                print(f"   [basis] {prod} {i + 1}/{len(contracts)}")
-        if not frames:
-            continue
-        long = pd.concat(frames, ignore_index=True)
-        long = long.merge(spot, on="date", how="inner")
-        if long.empty:
-            continue
-        long["dte"] = (pd.to_datetime(long["delist"]) - pd.to_datetime(long["date"])).dt.days
-        long = long[(long["dte"] > 0) & long["spot"].gt(0)]
-        long["basis_pct"] = (long["close"] - long["spot"]) / long["spot"] * 100
-        long["basis_ann"] = long["basis_pct"] * 365 / long["dte"]
-
-        # 每日按持仓量取主力 + 次主力
-        rows = []
-        for d, g in long.groupby("date"):
-            g = g.sort_values("oi", ascending=False)
-            if not len(g):
-                continue
-            top = g.iloc[0]
-            nxt = g.iloc[1] if len(g) > 1 else None
-            rows.append({
-                "date": d,
-                "basis_ann": _r(top["basis_ann"]),
-                "basis_pct": _r(top["basis_pct"]),
-                "dte": int(top["dte"]),
-                "oi": _r(top["oi"], 0),
-                "code": top["code"],
-                "next_ann": _r(nxt["basis_ann"]) if nxt is not None else None,
-                "next_code": nxt["code"] if nxt is not None else None,
-            })
-        s = pd.DataFrame(rows).sort_values("date").reset_index(drop=True)
-        out[prod] = s
-        all_dates |= set(s["date"])
-        print(f"   [basis] {prod} {len(s)} 个交易日，年化基差 {s['basis_ann'].iloc[-1]:+.2f}%（API {calls} 次，其余读缓存）")
-
-    return out
 
 
 def build_crowding(payload):
@@ -237,8 +152,12 @@ def build_citic_net_short(days=40):
 
     来源 Tushare fut_holding（中金所会员持仓排名）。只取股指四品种，
     过滤掉国债期货（T/TF/TL/TS）与期权（IO），否则口径会混。
+
+    fut_holding 是盘后发布的日频表，所以：
+      · 17:00 前不去查「今天」（必然为空，白等 429 退避）
+      · 本次没抓到新日期时，回落到缓存里最后两天，而不是返回 None
+        （否则首页 KPI 会显示「衍生品数据缺失」，哪怕库里有有效数据）
     """
-    import pandas as pd
     cache = os.path.join(DATA, "raw", "citic_net_short.csv")
     hist = pd.DataFrame()
     if os.path.exists(cache):
@@ -248,12 +167,14 @@ def build_citic_net_short(days=40):
     # 这段时间已经入过库的日期不再重抓：原来每次固定回补 10 天，工作日每天一次
     # fut_holding 请求（单次 30s 上下），占了本脚本三分之一的耗时
     have = set(hist["date"]) if len(hist) else set()
+    today = date.today()
+    published = datetime.now().hour >= 17      # 中金所盘后发布
     rows = {}
     # 逐日抓（fut_holding 需要 trade_date + exchange，且 symbol 过滤不生效）
-    from datetime import date as _d, timedelta as _td
-    d = _d.today()
+    d = today
     while d.strftime("%Y%m%d") >= start:
-        if d.weekday() < 5 and d.strftime("%Y-%m-%d") not in have:
+        ds = d.strftime("%Y-%m-%d")
+        if d.weekday() < 5 and ds not in have and (published or d != today):
             try:
                 df = ts._query("fut_holding",
                                {"trade_date": d.strftime("%Y%m%d"), "exchange": "CFFEX"},
@@ -265,20 +186,24 @@ def build_citic_net_short(days=40):
                            & df["symbol"].str[:2].isin(["IF", "IH", "IC", "IM"])]
                     g = g.dropna(subset=["long_hld", "short_hld"])
                     if len(g):
-                        rows[d.strftime("%Y-%m-%d")] = int((g["short_hld"] - g["long_hld"]).sum())
-            except Exception:
-                pass
+                        rows[ds] = int((g["short_hld"] - g["long_hld"]).sum())
+            except Exception as e:
+                print(f"   [citic] {ds} 抓取失败：{str(e)[:60]}")
             time.sleep(0.35)
-        d -= _td(days=1)
+        d -= timedelta(days=1)
         if len(rows) >= days:
             break
-    if not rows:
-        return None
-    new = pd.DataFrame({"date": list(rows), "net_short": list(rows.values())})
-    out = pd.concat([hist, new], ignore_index=True).drop_duplicates("date").sort_values("date")
-    out = out.tail(500)
-    os.makedirs(os.path.dirname(cache), exist_ok=True)
-    out.to_csv(cache, index=False)
+
+    if rows:
+        new = pd.DataFrame({"date": list(rows), "net_short": list(rows.values())})
+        out = pd.concat([hist, new], ignore_index=True).drop_duplicates("date").sort_values("date")
+        out = out.tail(500)
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        out.to_csv(cache, index=False)
+    else:
+        out = hist
+        if len(out):
+            print(f"   无新增日期，沿用缓存（最新 {out['date'].iloc[-1]}）")
     if len(out) < 2:
         return None
     cur, prev = out.iloc[-1], out.iloc[-2]
@@ -307,36 +232,21 @@ def main():
     print(f"=== 衍生品数据 {datetime.now():%Y-%m-%d %H:%M} ===")
     payload = json.load(open(MAIN_DATA, encoding="utf-8"))
 
-    print("[1/2] 股指期货基差 …")
-    basis = build_basis(force=args.force)
-
-    print("[2/2] 两融与持仓 …")
+    print("[1/2] 核心池两融与全市场持仓 …")
     crowd = build_crowding(payload)
 
-    print("[额外] 中信期货股指净空头 …")
+    print("[2/2] 中信期货股指净空头 …")
     try:
         citic = build_citic_net_short()
     except Exception as e:
         citic = None
         print(f"  失败（不影响其它数据）：{str(e)[:80]}")
 
-    dates = sorted({d for s in basis.values() for d in s["date"]}) if basis else []
     doc = {
         "meta": {
             "generated_at": f"{datetime.now():%Y-%m-%d %H:%M}",
-            "start": dates[0] if dates else None,
-            "end": dates[-1] if dates else None,
-            "products": list(basis.keys()),
-            "note": "期权持仓量因 Tushare opt_daily 单次返回上限 15000 行且标的过滤失效，未纳入",
+            "scope": "核心池两融 + 中信期货净空头（基差页已下线）",
         },
-        "dates": dates,
-        "basis": {p: {
-            "ann": [s.set_index("date")["basis_ann"].get(d) for d in dates],
-            "pct": [s.set_index("date")["basis_pct"].get(d) for d in dates],
-            "oi": [s.set_index("date")["oi"].get(d) for d in dates],
-            "next": [s.set_index("date")["next_ann"].get(d) for d in dates],
-        } for p, s in basis.items()},
-        "latest_basis": {p: s.iloc[-1].to_dict() for p, s in basis.items()},
         "citic": citic,
     }
 
@@ -357,11 +267,6 @@ def main():
             "etfs": crowd["etfs"],
         }
 
-    # IM − IF 年化基差价差（小盘相对大盘的对冲成本）
-    if "IM" in doc["basis"] and "IF" in doc["basis"]:
-        im, iff = doc["basis"]["IM"]["ann"], doc["basis"]["IF"]["ann"]
-        doc["spread_im_if"] = [None if a is None or b is None else round(a - b, 2) for a, b in zip(im, iff)]
-
     with open(os.path.join(DATA, "deriv_data.json"), "w", encoding="utf-8") as f:
         json.dump(doc, f, ensure_ascii=False, indent=1)
     with open(os.path.join(DATA, "deriv_data.js"), "w", encoding="utf-8") as f:
@@ -369,25 +274,15 @@ def main():
         json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
         f.write(";\n")
 
-    if basis:
-        bdf = pd.DataFrame({"日期": dates})
-        for p, s in basis.items():
-            m = s.set_index("date")
-            bdf[f"{p}年化基差(%)"] = [m["basis_ann"].get(d) for d in dates]
-            bdf[f"{p}持仓量(手)"] = [m["oi"].get(d) for d in dates]
-        bdf.to_csv(os.path.join(DATA, "basis.csv"), index=False, encoding="utf-8-sig")
     if crowd is not None:
-        pd.DataFrame(crowd["etfs"]).to_csv(os.path.join(DATA, "crowding.csv"), index=False, encoding="utf-8-sig")
+        pd.DataFrame(crowd["etfs"]).to_csv(os.path.join(DATA, "crowding.csv"),
+                                           index=False, encoding="utf-8-sig")
 
     print(f"\n=== 完成 {time.time() - t0:.0f}s ===")
-    print(f"基差区间 {doc['meta']['start']} ~ {doc['meta']['end']}，品种 {list(basis.keys())}")
-    if basis:
-        for p, s in basis.items():
-            r = s.iloc[-1]
-            print(f"  {p}: {r['code']} 年化 {r['basis_ann']:+.2f}%  剩 {r['dte']} 天  OI {r['oi']:,.0f}")
     if crowd is not None:
         e = crowd["series"].iloc[-1]
-        print(f"  核心池融资余额 {e['rzye_yi']:,.1f} 亿（占规模 {e['rz_pct']:.2f}%），融券 {e['rqye_yi']:,.1f} 亿")
+        print(f"  核心池融资余额 {e['rzye_yi']:,.1f} 亿（占规模 {e['rz_pct']:.2f}%），"
+              f"融券 {e['rqye_yi']:,.1f} 亿")
     return 0
 
 

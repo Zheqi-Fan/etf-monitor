@@ -18,11 +18,11 @@ SITE = os.path.join(ROOT, "site")
 DATA = os.path.join(ROOT, "data")
 DIST = os.path.join(ROOT, "dist")
 
-PAGES = ["index.html", "method.html", "basis.html", "crowding.html",
+PAGES = ["index.html", "method.html", "crowding.html",
          "fomc.html", "econ.html", "hk.html"]
 
 ASSETS = [
-    "style.css", "app.js", "realtime.js", "deriv.js", "fomc.js", "econ.js", "hk.js",
+    "style.css", "app.js", "realtime.js", "fomc.js", "econ.js", "hk.js",
     "margin_ashare.js", "pledge.js",
     "favicon.svg", "preview.png",
     "vendor/echarts.min.js", "vendor/plotly-basic.min.js", "vendor/plotly-cartesian.min.js",
@@ -30,7 +30,7 @@ ASSETS = [
 
 # 必须有，缺了就是数据管道没跑
 DATA_REQUIRED = ["dashboard_data.js", "etf_latest.csv", "daily.csv",
-                 "basis.csv", "crowding.csv", "hk.csv"]
+                 "crowding.csv", "hk.csv"]
 
 # 由 run_update.py 逐步生成；首次构建时可能还不存在
 DATA_OPTIONAL = ["status.js", "deriv_data.js", "fomc_data.js",

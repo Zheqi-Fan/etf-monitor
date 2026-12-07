@@ -275,7 +275,6 @@ ETF Monitor/
 ├── site/                     前端源码（构建输入，不是线上目录）
 │   ├── index.html            看板主页
 │   ├── method.html           技术细节（口径、数据源、边界）
-│   ├── basis.html            基差与对冲成本
 │   ├── crowding.html         拥挤度与两融
 │   ├── fomc.html             FOMC 日历与利率
 │   ├── econ.html             经济数据日历
@@ -284,7 +283,7 @@ ETF Monitor/
 │       ├── style.css         样式（CITIC CLSA 色系）
 │       ├── app.js            主页图表与交互
 │       ├── realtime.js       盘中申购压力面板
-│       ├── deriv.js  fomc.js  econ.js  hk.js    各子页逻辑
+│       ├── fomc.js  econ.js  hk.js             各子页逻辑
 │       ├── margin_ashare.js  全市场两融（并入 crowding.html）
 │       ├── favicon.svg  preview.png
 │       └── vendor/           第三方库，本地打包、离线可用
@@ -297,7 +296,7 @@ ETF Monitor/
 │   ├── run_update.py         每日入口：抓数 → 构建 → 提交 → 推送
 │   ├── build_site.py         site/ + data/ → dist/
 │   ├── fetch_data.py         主数据：ETF 份额/净值/行情 + 交叉校验
-│   ├── fetch_deriv.py        基差与拥挤度
+│   ├── fetch_deriv.py        核心池两融与中信期货净空头
 │   ├── fetch_fomc.py         FOMC 日历、事件研究、利率序列与相关性
 │   ├── fetch_econ.py         经济数据日历
 │   ├── fetch_hk.py           港股指数与南向资金
@@ -307,7 +306,7 @@ ETF Monitor/
 ├── data/                     生成物与开放数据
 │   ├── dashboard_data.js     页面读的前端数据（自动生成）
 │   ├── *.js                  各子页数据（自动生成）
-│   ├── daily.csv  etf_latest.csv  basis.csv  crowding.csv  hk.csv
+│   ├── daily.csv  etf_latest.csv  crowding.csv  hk.csv
 │   ├── *.json                调试快照（自动生成，已 gitignore）
 │   └── raw/                  原始抓取缓存（已 gitignore）
 │
