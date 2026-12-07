@@ -793,6 +793,25 @@ tr.etf-row.dim td{opacity:.92}
   .up-body em{flex-basis:100%;order:5}
 }
 
+/* ---------- 事件日历页：面板可折叠 ---------- */
+details.fold>summary{list-style:none;cursor:pointer;outline:none}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary:hover .fold-tg{color:var(--blue)}
+details.fold:not([open])>summary{margin-bottom:0}
+details.fold:not([open])>summary .desc{display:none}
+details.fold[open]>summary{margin-bottom:10px}
+/* 右上角已有内容时，折叠提示换到下一行，避免和它挤在一起 */
+details.fold .rt-meta{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.fold-tg{
+  display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--faint);
+  white-space:nowrap;transition:color .14s;
+}
+.fold-tg i{font-style:normal;font-size:9px;transition:transform .16s;display:inline-block}
+.fold-tg .fold-close{display:none}
+details.fold[open] .fold-tg .fold-open{display:none}
+details.fold[open] .fold-tg .fold-close{display:inline}
+details.fold[open] .fold-tg i{transform:rotate(180deg)}
+
 /* 中国会议表的类型标签 */
 .cn-type{font-size:9.5px;border:1px solid;border-radius:4px;padding:0 5px;white-space:nowrap}
 .cn-away{display:block;font-style:normal;font-size:9.5px;color:var(--faint);margin-top:2px}

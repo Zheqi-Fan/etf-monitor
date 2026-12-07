@@ -51,13 +51,14 @@
 
   <section class="kpis" id="fomcKpis"></section>
 
-  <section class="panel">
-    <div class="panel-head">
+  <details class="panel fold">
+    <summary class="panel-head">
       <div>
         <h2>FOMC 会议日历 <span id="fomcRange">—</span></h2>
         <p class="desc">★ 为含经济预测摘要（SEP）的会议，通常波动更大。决议公告为美东时间 14:00，折北京时间<b>夏令时 02:00 / 冬令时 03:00</b>，落在会议决议日的<b>次日凌晨</b>——早于港股与 A 股开盘。</p>
       </div>
-    </div>
+      <div class="rt-meta"><span class="fold-tg"><span class="fold-open">展开</span><span class="fold-close">收起</span><i>&#9662;</i></span></div>
+    </summary>
     <div class="table-wrap">
       <table id="fomcTable">
         <thead><tr>
@@ -66,10 +67,10 @@
         <tbody></tbody>
       </table>
     </div>
-  </section>
+  </details>
 
-  <section class="panel">
-    <div class="panel-head">
+  <details class="panel fold" open>
+    <summary class="panel-head">
       <div>
         <h2>未来 6 个月 <span id="upRange">—</span><em class="h2sub">外部 + 内部</em></h2>
         <p class="desc">
@@ -79,12 +80,13 @@
           <b>「X 月 X 旬」</b>是按往年惯例给的窗口，不是官方日程——中国多数会议提前数日才见报，宁可模糊也不编造。窗口内会议可能随时召开，<b>以官方通稿为准</b>（每行都给了发布通稿的官网入口）。
         </p>
       </div>
-    </div>
+      <div class="rt-meta"><span class="fold-tg"><span class="fold-open">展开</span><span class="fold-close">收起</span><i>&#9662;</i></span></div>
+    </summary>
     <div class="upflow" id="upFlow"></div>
-  </section>
+  </details>
 
-  <section class="panel table-panel">
-    <div class="panel-head">
+  <details class="panel table-panel fold">
+    <summary class="panel-head">
       <div>
         <h2>市场隐含概率 <span id="fwRange">—</span><em class="h2sub">利率决议</em></h2>
         <p class="desc">
@@ -94,8 +96,8 @@
           （返回 403 并提示 scraping），故改用同类市场：两者回答的是同一个问题，但做市深度不同，数值不会与 FedWatch 完全一致。
         </p>
       </div>
-      <div class="rt-meta"><span>合计 100%</span></div>
-    </div>
+      <div class="rt-meta"><span>合计 100%</span>        <span class="fold-tg"><span class="fold-open">展开</span><span class="fold-close">收起</span><i>&#9662;</i></span></div>
+    </summary>
     <div class="table-wrap">
       <table id="fwTable">
         <thead><tr>
@@ -108,10 +110,10 @@
       <span>越远期的会议合约报价越稀、深度越差，概率只作方向参考，不宜当精确预期。</span>
       <span>若某场会议有效报价不足 3 档，该场直接不展示（不做补零，避免造出一个假的 100%）。</span>
     </div>
-  </section>
+  </details>
 
-  <section class="panel table-panel">
-    <div class="panel-head">
+  <details class="panel table-panel fold">
+    <summary class="panel-head">
       <div>
         <h2>CME FedWatch 区间分布 <span id="fw2Range">—</span><em class="h2sub">累计变动</em></h2>
         <p class="desc">
@@ -122,8 +124,8 @@
           合约价格取自 <b>CNBC</b> 的 CBOT 同类合约（CME 官网对本站出口 IP 返回 403），价格日 <b id="fw2Px">—</b>。
         </p>
       </div>
-      <div class="rt-meta"><span>合计 100%</span></div>
-    </div>
+      <div class="rt-meta"><span>合计 100%</span>        <span class="fold-tg"><span class="fold-open">展开</span><span class="fold-close">收起</span><i>&#9662;</i></span></div>
+    </summary>
     <div class="table-wrap">
       <table id="fw2Table">
         <thead><tr>
@@ -135,10 +137,10 @@
     <div class="tbl-foot">
       <span>「累计变动」＝相对今天的目标区间。市场若几乎完全定价某次调整，FedWatch 的二项树会把相邻档压到 0，因此可能出现某档概率恰为 0 —— 那是方法论的离散化结果，不是数据缺失。</span>
     </div>
-  </section>
+  </details>
 
-  <section class="panel table-panel">
-    <div class="panel-head">
+  <details class="panel table-panel fold">
+    <summary class="panel-head">
       <div>
         <h2>中国重要会议日历 <span id="cnRange">—</span></h2>
         <p class="desc">
@@ -149,8 +151,8 @@
           <b>最近一次通稿全文</b>——链接文字里写明了那次会议是几月几号，点开正文即可核对，不再指向列表页。
         </p>
       </div>
-      <div class="rt-meta"><span>滚轮滑动查看</span></div>
-    </div>
+      <div class="rt-meta"><span>滚轮滑动查看</span>        <span class="fold-tg"><span class="fold-open">展开</span><span class="fold-close">收起</span><i>&#9662;</i></span></div>
+    </summary>
     <div class="table-wrap table-scroll">
       <table id="cnTable">
         <thead><tr>
@@ -163,10 +165,10 @@
       <span>权重为主观分级（5＝一年最重要的定调，1＝例行读数），仅用于排序与视觉强调。</span>
       <span>来源逐个实测（返回 200）：无逐场档案的一律给最近一次通稿全文，正文写明开会日期；LPR、两会、进博会、博鳌 4 条的日期是固定安排（每月 20 日／3 月 5 日／11 月 5 日／3 月下旬），给的是官方站点而非某一届次页</span>
     </div>
-  </section>
+  </details>
 
-  <section class="panel">
-    <div class="panel-head">
+  <details class="panel fold">
+    <summary class="panel-head">
       <div>
         <h2>财经门户入口 <span>看解读，不看通稿</span></h2>
         <p class="desc">
@@ -175,7 +177,8 @@
           下面给的是四个实测可用的入口，而不是会议专题页。
         </p>
       </div>
-    </div>
+      <div class="rt-meta"><span class="fold-tg"><span class="fold-open">展开</span><span class="fold-close">收起</span><i>&#9662;</i></span></div>
+    </summary>
     <p class="desc">
       <b>东方财富 · 财经日历</b>（<a href="https://data.eastmoney.com/cjrl/" target="_blank" rel="noopener">data.eastmoney.com/cjrl</a>）——
       <b>有确切时间点的事件最全</b>：LPR 报价、美联储议息、主要经济数据发布，能提前看到日期与市场预期值。适合核对「哪天有事」。<br>
@@ -189,17 +192,18 @@
     <div class="tbl-foot">
       <span>以上四个入口在浏览器中均正常，其中财联社、证券时报、第一财经为前端渲染，抓取工具取不到正文，属正常现象</span>
     </div>
-  </section>
+  </details>
 
-  <section class="panel">
-    <div class="panel-head">
+  <details class="panel fold">
+    <summary class="panel-head">
       <div>
         <h2>不定期但更重要的会议 <span>没有固定日历，只能盯</span></h2>
         <p class="desc">这几类会议的召开时间不定，但历史上一旦落地，对风险偏好的影响往往大于例行会议。下表给出<b>上一次</b>的时间与周期，用来判断「大概什么时候可能再来」。</p>
       </div>
-    </div>
+      <div class="rt-meta"><span class="fold-tg"><span class="fold-open">展开</span><span class="fold-close">收起</span><i>&#9662;</i></span></div>
+    </summary>
     <div class="irr" id="cnIrregular"></div>
-  </section>
+  </details>
 
   <div class="fomc-empty" hidden>
     <section class="panel"><p class="desc">FOMC 数据尚未生成。运行 <code>python3 scripts/fetch_fomc.py</code> 后重新构建。</p></section>
