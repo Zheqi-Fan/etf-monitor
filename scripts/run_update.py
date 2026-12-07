@@ -262,8 +262,13 @@ def main():
             rf = _run([sys.executable, "scripts/fetch_fomc.py"], 300, log)
             log.write(f"FOMC {'ok' if rf is not None and rf.returncode == 0 else 'failed'}\n")
             log.flush()
-            # 中国政策日历的来源链接会随门户改版失效，而失效是静默的（页面只是点不开）。
-            # 审计只读、不写数据，失败也不阻断发布，但会写进日志和 status。
+
+        # 中国政策日历的来源链接会随门户改版静默失效（页面只是点不开，没有任何报错）。
+        # 所以每次刷新都跑一遍只读审计：13 个 URL 是否 200 + 正文是否真的含该会议。
+        # 只读、不写数据，失败也不阻断发布，但一定留痕到日志与 status.json。
+        if rc == 0:
+            log.write("\n--- china_policy_calendar_audit ---\n")
+            log.flush()
             audit = _run([sys.executable,
                           ".agents/skills/china-policy-calendar/scripts/audit_china_calendar.py"], 180, log)
             ok = audit is not None and audit.returncode == 0

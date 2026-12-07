@@ -97,8 +97,8 @@ sed -n '/^CHINA_RULES/,/^]/p' scripts/fetch_fomc.py
 
 **Step 6 — 审计**
 
-`fetch_fomc.py` 每 7 天跑一次，`run_update.py` 在它之后**自动**调用审计，结果见 `update.log`
-的 `CHINA_CAL_AUDIT` 行。手动跑：
+`run_update.py` **每次刷新都会**调用审计（只读，约 10~20s），结果见 `update.log` 的
+`CHINA_CAL_AUDIT` 行与 `status.json` 的 `china_calendar_audit` 字段。手动跑：
 
 ```bash
 python3 .agents/skills/china-policy-calendar/scripts/audit_china_calendar.py
@@ -140,3 +140,17 @@ python3 scripts/fetch_fomc.py && python3 scripts/build_site.py
 
 - 来源清单、历史日期表、各会议的权重口径 → [reference.md](reference.md)
 - 审计脚本 → [scripts/audit_china_calendar.py](scripts/audit_china_calendar.py)
+
+## 安装（让 `skill` 工具能按名字调用）
+
+sandbox 允许时，一次性执行：
+
+```bash
+sh .agents/skills/china-policy-calendar/install.sh
+```
+
+它只创建符号链接 `~/.agents/skills/china-policy-calendar -> <仓库内这份>`，
+所以仓库里的文件是唯一源文件，改一处即生效。
+
+若写 `~/.agents/skills/` 被沙箱拒绝，说明该路径不在允许范围内 —— 需要放宽沙箱策略。
+**这不影响流程固化**：`run_update.py` 走的是仓库内相对路径，每次刷新照样会跑审计。
