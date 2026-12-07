@@ -308,6 +308,18 @@ def build_raw(force=False):
     print("① 抓取 ETF 份额 / 净值 / 行情 …")
     start, end = config.START_DATE, TODAY
 
+    # 增量场景下把 2×N 次逐只请求压成 2 次批量请求（整条管线最慢的一段）
+    if ts_src.enabled() and ts_src.prefetch_batch(config.ETFS, force):
+        print("   已批量预取份额/日线（2 次请求，替代逐只 40 次）")
+
+    # 指数只补到「ETF 数据也覆盖到的那一天」：盘中未收盘的 bar 不该触发东财回退
+    _ends = []
+    for _e in config.ETFS:
+        _c = read_cache(f"ts_share_{_e['code']}", ["date", "shares_wan", "nav", "aum_wan"])
+        if len(_c):
+            _ends.append(str(_c["date"].max()))
+    data_end = max(_ends) if _ends else TODAY
+
     def one(e):
         code, ex = e["code"], e["ex"]
         # 优先 Tushare（2018+，含份额/净值/成交额）；失败则回退交易所+新浪+东财
@@ -346,6 +358,8 @@ def build_raw(force=False):
             print(f"   {code}: 份额 {a} / 净值 {b} / 行情 {c}  [{src}]")
 
     print("② 抓取指数 …")
+    if ts_src.enabled() and ts_src.prefetch_index(list(config.INDEXES), force):
+        print("   已按交易日批量取回指数（1 次请求，替代逐只 11 次）")
     for icode, meta in config.INDEXES.items():
         df = pd.DataFrame()
         # Tushare 指数优先（稳定、含 2018+）；失败或滞后才走东财
@@ -360,7 +374,7 @@ def build_raw(force=False):
                     df = write_cache(f"idx_{icode}", combo)
             except Exception as e:
                 print(f"   [TS IDX {icode}] {str(e)[:60]}")
-        if df.empty or df["date"].max() < TODAY:
+        if df.empty or df["date"].max() < data_end:
             df2 = fetch_kline(meta["secid"], f"idx_{icode}", config.START_DATE.replace("-", ""), force)
             if len(df2):
                 combo = pd.concat([df, df2], ignore_index=True).drop_duplicates(subset=["date"], keep="last").sort_values("date")

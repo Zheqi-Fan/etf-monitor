@@ -83,10 +83,74 @@ def _ts_code(code, ex):
     return code + (".SH" if ex == "SH" else ".SZ")
 
 
+# 批量预取后标记：这些代码的缓存已经是本次最新，fetch_share/fetch_daily 直接读盘
+_BATCHED = set()
+
+SA_COLS = ["date", "shares_wan", "nav", "aum_wan"]
+DL_COLS = ["date", "close", "amount"]
+
+
+def prefetch_batch(etfs, force=False):
+    """用 ts_code 逗号列表把「份额+日线」压成 2 次请求。
+
+    Tushare 的 etf_share_size / fund_daily 支持一次查多只。逐只查询要
+    2×N 次往返（核心池 40 次），是整条管线最慢的一段；批量后固定 2 次。
+    仅在增量场景可用（单次返回行数有上限），首次/全量重建仍走逐只。
+    返回 True 表示批量成功。
+    """
+    if force or not enabled() or not etfs:
+        return False
+    lasts = []
+    for e in etfs:
+        old = _read(os.path.join(RAW, f"ts_share_{e['code']}.csv"), SA_COLS)
+        if not len(old):
+            return False
+        lasts.append(pd.to_datetime(old["date"].max()))
+    start = min(lasts) - pd.Timedelta(days=20)
+    if (pd.Timestamp(TODAY) - start).days > 400:
+        return False                       # 断档太久，逐只更稳
+    codes = ",".join(_ts_code(e["code"], e["ex"]) for e in etfs)
+    win = {"ts_code": codes, "start_date": start.strftime("%Y%m%d"), "end_date": pd.to_datetime(TODAY).strftime("%Y%m%d")}
+    try:
+        sh = _query("etf_share_size", win, "trade_date,ts_code,total_share,total_size,nav,close")
+        dl = _query("fund_daily", win, "trade_date,ts_code,close,amount")
+    except Exception as e:
+        print(f"   [batch] 批量预取失败，回退逐只：{str(e)[:60]}")
+        return False
+    if sh.empty and dl.empty:
+        return False
+    for e in etfs:
+        tc = _ts_code(e["code"], e["ex"])
+        s = sh[sh["ts_code"] == tc] if len(sh) else pd.DataFrame()
+        if len(s):
+            s = s.rename(columns={"trade_date": "date", "total_share": "shares_wan", "total_size": "aum_wan"})
+            s["date"] = pd.to_datetime(s["date"], format="%Y%m%d").dt.strftime("%Y-%m-%d")
+            for c in ("shares_wan", "nav", "aum_wan"):
+                s[c] = pd.to_numeric(s[c], errors="coerce")
+            s = s.dropna(subset=["shares_wan", "nav"])[SA_COLS]
+            path = os.path.join(RAW, f"ts_share_{e['code']}.csv")
+            old = _read(path, SA_COLS)
+            _write(path, pd.concat([old, s], ignore_index=True) if len(old) else s)
+        d = dl[dl["ts_code"] == tc] if len(dl) else pd.DataFrame()
+        if len(d):
+            d = d.rename(columns={"trade_date": "date"})
+            d["date"] = pd.to_datetime(d["date"], format="%Y%m%d").dt.strftime("%Y-%m-%d")
+            d["close"] = pd.to_numeric(d["close"], errors="coerce")
+            d["amount"] = pd.to_numeric(d["amount"], errors="coerce") * 1000.0   # fund_daily 单位千元
+            d = d.dropna(subset=["close"])[DL_COLS]
+            path = os.path.join(RAW, f"ts_daily_{e['code']}.csv")
+            old = _read(path, DL_COLS)
+            _write(path, pd.concat([old, d], ignore_index=True) if len(old) else d)
+        _BATCHED.add(e["code"])
+    return True
+
+
 def fetch_share(code, ex, force=False):
     """ETF 每日总份额（万份）+ 单位净值，2018 至今。"""
     path = os.path.join(RAW, f"ts_share_{code}.csv")
-    cols = ["date", "shares_wan", "nav", "aum_wan"]
+    cols = SA_COLS
+    if not force and code in _BATCHED:
+        return _read(path, cols)
     old = pd.DataFrame() if force else _read(path, cols)
     start = config.START_DATE
     if len(old):
@@ -113,7 +177,9 @@ def fetch_share(code, ex, force=False):
 def fetch_daily(code, ex, force=False):
     """ETF 日线收盘价与成交额（元），2018 至今。"""
     path = os.path.join(RAW, f"ts_daily_{code}.csv")
-    cols = ["date", "close", "amount"]
+    cols = DL_COLS
+    if not force and code in _BATCHED:
+        return _read(path, cols)
     old = pd.DataFrame() if force else _read(path, cols)
     start = config.START_DATE
     if len(old):
@@ -138,17 +204,75 @@ def fetch_daily(code, ex, force=False):
     return df
 
 
+# 主看板/两融页用到的全部指数（index_daily 的 ts_code 不支持逗号列表，
+# 只能按 trade_date 一次取回全市场再筛选）
 TS_INDEX = {
     "000300": "000300.SH", "000905": "000905.SH", "000852": "000852.SH",
-    "000016": "000016.SH", "000688": "000688.SH", "399006": "399006.SZ",
-    "000001": "000001.SH", "399106": "399106.SZ",
+    "000016": "000016.SH", "000688": "000688.SH", "000001": "000001.SH",
+    "000510": "000510.SH", "399006": "399006.SZ", "399673": "399673.SZ",
+    "399106": "399106.SZ", "932000": "932000.CSI",
 }
+
+_IDX_BATCHED = set()
+
+
+def prefetch_index(icodes, force=False):
+    """按 trade_date 一次取回全部所需指数，替代逐只 11 次请求。
+
+    只补缓存缺口的那几天（通常 1 天），单次可拿到全市场 9 千多个指数。
+    """
+    if force or not enabled() or not icodes:
+        return False
+    lasts = []
+    for ic in icodes:
+        if ic not in TS_INDEX:
+            return False
+        old = _read(os.path.join(RAW, f"ts_idx_{ic}.csv"), ["date", "close", "amount"])
+        if not len(old):
+            return False
+        lasts.append(pd.to_datetime(old["date"].max()))
+    first = min(lasts)
+    if (pd.Timestamp(TODAY) - first).days > 40:
+        return False
+    days = pd.bdate_range(first + pd.Timedelta(days=1), pd.Timestamp(TODAY))
+    if len(days) > 15:
+        return False
+    frames = []
+    for d in days:
+        try:
+            df = _query("index_daily", {"trade_date": d.strftime("%Y%m%d")},
+                        "trade_date,ts_code,close,amount")
+        except Exception as e:
+            print(f"   [idx batch] {d:%Y%m%d} 失败：{str(e)[:50]}")
+            return False
+        if len(df):
+            frames.append(df[df["ts_code"].isin(TS_INDEX.values())])
+    if not frames:
+        # 缺口那几天上游还没有数据（如盘中查当日 EOD），缓存已是最新，不必再逐只查
+        _IDX_BATCHED.update(icodes)
+        return True
+    new = pd.concat(frames, ignore_index=True)
+    rev = {v: k for k, v in TS_INDEX.items()}
+    for tc, g in new.groupby("ts_code"):
+        ic = rev[tc]
+        g = g.copy()
+        g["date"] = pd.to_datetime(g["trade_date"], format="%Y%m%d").dt.strftime("%Y-%m-%d")
+        g["close"] = pd.to_numeric(g["close"], errors="coerce")
+        g["amount"] = pd.to_numeric(g["amount"], errors="coerce") * 1000.0
+        g = g.dropna(subset=["close"])[["date", "close", "amount"]]
+        path = os.path.join(RAW, f"ts_idx_{ic}.csv")
+        old = _read(path, ["date", "close", "amount"])
+        _write(path, pd.concat([old, g], ignore_index=True) if len(old) else g)
+        _IDX_BATCHED.add(ic)
+    return True
 
 
 def fetch_index(icode, force=False):
     """指数日线（收盘/成交额，成交额转为元），2018+。"""
     path = os.path.join(RAW, f"ts_idx_{icode}.csv")
     cols = ["date", "close", "amount"]
+    if not force and icode in _IDX_BATCHED:
+        return _read(path, cols)
     old = pd.DataFrame() if force else _read(path, cols)
     start = config.START_DATE
     if len(old):
