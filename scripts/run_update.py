@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 import urllib.request
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import config
 
@@ -205,6 +205,42 @@ def _fomc_stale(days):
         return True
 
 
+def _last_calendar_refresh():
+    """事件日历上一次成功生成的时间（取 fomc_data.json 的 generated_at）。"""
+    path = os.path.join(ROOT, "data", "fomc_data.json")
+    if not os.path.exists(path):
+        return None
+    try:
+        gen = (json.load(open(path, encoding="utf-8")).get("meta") or {}).get("generated_at")
+        return datetime.strptime(gen, "%Y-%m-%d %H:%M") if gen else None
+    except Exception:
+        return None
+
+
+def _event_calendar_due(today=None, last="auto", max_gap_days=9):
+    """「事件日历」（FOMC + 中国政策会议 + FedWatch）是否该刷新。
+
+    规则：只在周末刷新；周末没跑成就由周一补跑。
+      · 今天周六/周日           → 刷新
+      · 今天周一，且本周末没刷过 → 补跑（定时任务只排周一到周五，周末没有触发，
+                                  所以正常情况下周一都会补上）
+      · 距上次刷新超过 max_gap  → 兜底，防止长期漏更新
+    其余工作日不动这部分 —— 会议日期一周之内不会变，每天重抓是两个多余请求。
+    """
+    today = today or date.today()
+    if last == "auto":
+        last = _last_calendar_refresh()
+    # 本周末的起点（最近的周六，含今天）
+    sat = today - timedelta(days=(today.weekday() - 5) % 7)
+    if today.weekday() >= 5:            # 周六(5) / 周日(6)
+        return True
+    if today.weekday() == 0 and (last is None or last.date() < sat):
+        return True                     # 周一补跑
+    if last is None:
+        return True
+    return (today - last.date()).days > max_gap_days
+
+
 def _deriv_stale(days):
     """衍生品数据是否超过 days 天未更新。"""
     path = os.path.join(ROOT, "data", "deriv_data.json")
@@ -255,8 +291,10 @@ def main():
         elif rc == 0:
             log.write("DERIV skipped (fresh)\n")
 
-        # FOMC 会议日历通常一年才变一次，7 天刷新即可；econ 页要引用它的决议日，所以放前面
-        if rc == 0 and _fomc_stale(7):
+        # 事件日历（FOMC + 中国政策会议 + FedWatch）：只在周末刷新，周末没跑成由周一补跑
+        # 见 _event_calendar_due —— econ 页要引用 FOMC 决议日，所以这段放在 econ 前面
+        cal_due = _event_calendar_due()
+        if rc == 0 and cal_due:
             log.write("\n--- fetch_fomc ---\n")
             log.flush()
             rf = _run([sys.executable, "scripts/fetch_fomc.py"], 300, log)
@@ -269,11 +307,18 @@ def main():
             rw = _run([sys.executable, "scripts/fetch_fedwatch.py"], 300, log)
             log.write(f"FEDWATCH {'ok' if rw is not None and rw.returncode == 0 else 'failed'}\n")
             log.flush()
+        elif rc == 0:
+            _last = _last_calendar_refresh()
+            _when = f"{_last:%Y-%m-%d %H:%M}" if _last else "无记录"
+            _gap = f"{(date.today() - _last.date()).days} 天前" if _last else "无记录"
+            log.write(f"CALENDAR skipped（按周更规则：只在周末刷新、周一补跑；"
+                      f"今天周{'一二三四五六日'[date.today().weekday()]}，上次刷新 {_gap} / {_when}）\n")
+            log.flush()
 
         # 中国政策日历的来源链接会随门户改版静默失效（页面只是点不开，没有任何报错）。
         # 所以每次刷新都跑一遍只读审计：13 个 URL 是否 200 + 正文是否真的含该会议。
         # 只读、不写数据，失败也不阻断发布，但一定留痕到日志与 status.json。
-        if rc == 0:
+        if rc == 0 and cal_due:
             log.write("\n--- china_policy_calendar_audit ---\n")
             log.flush()
             audit = _run([sys.executable,

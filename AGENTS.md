@@ -1,0 +1,47 @@
+# 本仓库的工作规则
+
+本文件是仓库级规则，改动代码或数据前先读这里。
+
+## 1. 事件日历只在周末刷新
+
+**范围**：`fomc.html` 这一页的全部数据 —— FOMC 会议日历、中国政策会议日历、
+CME FedWatch 隐含概率、以及中国政策日历的来源链接审计。
+对应脚本：`scripts/fetch_fomc.py`、`scripts/fetch_fedwatch.py`、
+`.agents/skills/china-policy-calendar/scripts/audit_china_calendar.py`。
+
+**规则**
+
+| 今天 | 是否刷新事件日历 | 原因 |
+|---|---|---|
+| 周六 / 周日 | 是 | 周末是唯一刷新窗口 |
+| **周一**，且本周末没刷过 | **是（补跑）** | 定时任务只排周一到周五，周末没有触发，所以周一是默认的补跑点 |
+| 周一，但本周末已刷过 | 否 | 已经在本窗口内更新过 |
+| 周二 ~ 周五 | 否 | 会议日期一周内不会变，每天重抓是纯浪费 |
+| 任意一天，距上次刷新 > 9 天 | 是 | 兜底，防止长期漏更新 |
+
+工作日更新数据时**不要动这部分**，日志里会写
+`CALENDAR skipped（按周更规则：… 非周末且非周一补跑，上次刷新 …）`。
+
+**实现位置**：`scripts/run_update.py` 的 `_event_calendar_due()`。
+判定逻辑有单元测试覆盖（11 个场景：周末 / 周一补跑 / 周一已刷 / 周二至周五 / 兜底 / 首次）。
+改这个函数时同步改测试。
+
+**为什么不是「加一个周末的 launchd 定时」**：周末没有新的交易数据，
+为了一张一周只变几次的日历去跑整条管线（含两融、ETF 份额、港股）不划算。
+`deploy/com.stateflow.etfmonitor.plist` 保持只在周一到周五触发。
+
+## 2. 事件日历的日期口径
+
+中国政策会议日历的检索与维护流程见
+[`.agents/skills/china-policy-calendar/SKILL.md`](.agents/skills/china-policy-calendar/SKILL.md)。
+两条硬约束：
+
+- **只收讨论经济的会议**。不讨论经济的一律不加，即使它年年开、即使某月因此空着。
+- 所有「某月第几旬」的结论必须有来源可查，`note` 里写清年份与实际日期。
+
+## 3. 改动前先验证
+
+- 修改数据管线后，跑一次对拍：新输出与改动前逐字段一致，或差异可解释。
+- 页面改动后用 `python3 scripts/build_site.py` 构建，并检查 `dist/` 产物。
+- 涉及线上数据的提交，推送后确认 GitHub Actions 为 `success`，并抽查
+  `https://zheqi-fan.github.io/etf-monitor/data/*.js` 是否已更新。

@@ -206,6 +206,22 @@ RESULT status=ok date=2026-11-17 flow=172.18 flow5=92.52 flow20=3347.85 \
 
 `publish` 的取值：`ok` / `no_change`（数据没变，不产生空提交）/ `push_failed` / `build_failed` / `disabled`（`AUTO_PUBLISH=0`）。
 
+### 事件日历只在周末刷新
+
+`fomc.html` 那一页（FOMC 会议日历、中国政策会议日历、CME FedWatch 隐含概率、
+来源链接审计）**不在工作日刷新**：
+
+| 今天 | 是否刷新 | 说明 |
+|---|---|---|
+| 周六 / 周日 | 是 | 唯一刷新窗口 |
+| 周一（本周末没跑过） | 是 | 定时任务只排周一到周五，周一是默认补跑点 |
+| 周一（本周末已跑过） | 否 | 窗口内已更新 |
+| 周二 ~ 周五 | 否 | 会议日期一周内不会变 |
+| 距上次刷新 > 9 天 | 是 | 兜底 |
+
+判定在 `scripts/run_update.py` 的 `_event_calendar_due()`，跳过时日志会写
+`CALENDAR skipped（按周更规则：…）`。规则细节与理由见 [AGENTS.md](AGENTS.md)。
+
 ### 中国政策会议日历的维护
 
 中国多数会议没有年初就公布的日期，只有惯例窗口，因此规则固化在 `scripts/fetch_fomc.py` 的

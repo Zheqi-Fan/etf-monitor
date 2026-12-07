@@ -97,8 +97,9 @@ sed -n '/^CHINA_RULES/,/^]/p' scripts/fetch_fomc.py
 
 **Step 6 — 审计**
 
-`run_update.py` **每次刷新都会**调用审计（只读，约 10~20s），结果见 `update.log` 的
-`CHINA_CAL_AUDIT` 行与 `status.json` 的 `china_calendar_audit` 字段。手动跑：
+审计**随事件日历一起刷新**（只读，约 10~20s）：只在周末或周一补跑时执行，
+见仓库根目录 [AGENTS.md](../../../AGENTS.md) 的「事件日历只在周末刷新」。
+结果见 `update.log` 的 `CHINA_CAL_AUDIT` 行与 `status.json` 的 `china_calendar_audit` 字段。手动跑：
 
 ```bash
 python3 .agents/skills/china-policy-calendar/scripts/audit_china_calendar.py
