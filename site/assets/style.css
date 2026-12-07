@@ -758,7 +758,7 @@ tr.etf-row.dim td{opacity:.92}
 /* 事件日历：90 天时间线 */
 .upflow{display:flex;flex-direction:column;gap:0;margin-top:10px}
 .up{
-  display:grid;grid-template-columns:66px 10px 1fr;align-items:center;gap:12px;
+  display:grid;grid-template-columns:124px 10px 1fr;align-items:center;gap:12px;
   padding:7px 2px;border-bottom:1px solid var(--line-2);
 }
 .up:last-child{border-bottom:0}
@@ -789,7 +789,7 @@ tr.etf-row.dim td{opacity:.92}
 .up-big .up-date{color:var(--ink);font-weight:600}
 .up-big .up-body b{font-size:13.5px}
 @media (max-width:640px){
-  .up{grid-template-columns:56px 8px 1fr;gap:8px}
+  .up{grid-template-columns:108px 8px 1fr;gap:8px}
   .up-body em{flex-basis:100%;order:5}
 }
 

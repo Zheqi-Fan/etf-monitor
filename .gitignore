@@ -24,3 +24,7 @@ data/fomc_data.json
 data/econ_data.json
 data/hk_data.json
 data/intraday_data.json
+
+# 本地临时安装的 Python 依赖（pyfedwatch 等），不入库
+.pylib/
+data/fedwatch_data.json

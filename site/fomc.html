@@ -86,6 +86,60 @@
   <section class="panel table-panel">
     <div class="panel-head">
       <div>
+        <h2>市场隐含概率 <span id="fwRange">—</span><em class="h2sub">利率决议</em></h2>
+        <p class="desc">
+          每场 FOMC 会议前，市场对<b>加息 / 不变 / 降息</b>的定价。取各档合约中间价，按同一场会议的 5 个互斥档
+          （降息 &gt;25bp、降息 25bp、不变、加息 25bp、加息 &gt;25bp）归一化，所以三列合计恒为 100%。<br>
+          数据源是 <b>Kalshi</b> 的联邦基金利率决议合约（CFTC 监管的事件合约）。<b>CME FedWatch 对本站出口 IP 整体封禁</b>
+          （返回 403 并提示 scraping），故改用同类市场：两者回答的是同一个问题，但做市深度不同，数值不会与 FedWatch 完全一致。
+        </p>
+      </div>
+      <div class="rt-meta"><span>合计 100%</span></div>
+    </div>
+    <div class="table-wrap">
+      <table id="fwTable">
+        <thead><tr>
+          <th>会议日期</th><th>降息</th><th>不变</th><th>加息</th><th>定价分布</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="tbl-foot">
+      <span>越远期的会议合约报价越稀、深度越差，概率只作方向参考，不宜当精确预期。</span>
+      <span>若某场会议有效报价不足 3 档，该场直接不展示（不做补零，避免造出一个假的 100%）。</span>
+    </div>
+  </section>
+
+  <section class="panel table-panel">
+    <div class="panel-head">
+      <div>
+        <h2>CME FedWatch 区间分布 <span id="fw2Range">—</span><em class="h2sub">累计变动</em></h2>
+        <p class="desc">
+          用 <b>CME FedWatch 的原始方法论</b>（<code>pyfedwatch</code>）由 30 天联邦基金期货结算价反算：
+          每场会议结束时，联邦基金目标区间<b>相对当前 3.75–4.00% 的累计变动</b>落在各档的概率。
+          与上面那张表的区别是口径——上面是<b>单场会议的决策</b>（Kalshi），这里是<b>累计水位</b>（FedWatch），
+          所以只有第一场会议的数值可以互相印证，往后不能逐行比较。<br>
+          合约价格取自 <b>CNBC</b> 的 CBOT 同类合约（CME 官网对本站出口 IP 返回 403），价格日 <b id="fw2Px">—</b>。
+        </p>
+      </div>
+      <div class="rt-meta"><span>合计 100%</span></div>
+    </div>
+    <div class="table-wrap">
+      <table id="fw2Table">
+        <thead><tr>
+          <th>会议日期</th><th>最可能区间</th><th>该档概率</th><th>分布</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="tbl-foot">
+      <span>「累计变动」＝相对今天的目标区间。市场若几乎完全定价某次调整，FedWatch 的二项树会把相邻档压到 0，因此可能出现某档概率恰为 0 —— 那是方法论的离散化结果，不是数据缺失。</span>
+    </div>
+  </section>
+
+  <section class="panel table-panel">
+    <div class="panel-head">
+      <div>
         <h2>中国重要会议日历 <span id="cnRange">—</span></h2>
         <p class="desc">
           <b>「确切」</b>＝日期有官方安排；<b>「X 月 X 旬」</b>＝按往年惯例给的窗口（上旬 1–10、中旬 11–20、下旬 21–月末）。<br>
@@ -177,6 +231,7 @@
 
 </div>
 <script src="assets/vendor/plotly-cartesian.min.js"></script>
+<script src="data/fedwatch_data.js"></script>
 <script src="data/fomc_data.js"></script>
 <script src="assets/fomc.js"></script>
 </body>

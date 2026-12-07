@@ -33,7 +33,7 @@ DATA_REQUIRED = ["dashboard_data.js", "etf_latest.csv", "daily.csv",
                  "crowding.csv", "hk.csv"]
 
 # 由 run_update.py 逐步生成；首次构建时可能还不存在
-DATA_OPTIONAL = ["status.js", "deriv_data.js", "fomc_data.js",
+DATA_OPTIONAL = ["status.js", "deriv_data.js", "fomc_data.js", "fedwatch_data.js",
                  "econ_data.js", "hk_data.js", "intraday_data.js",
                  "margin_ashare_data.js", "pledge_data.js"]
 

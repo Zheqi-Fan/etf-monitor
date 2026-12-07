@@ -30,6 +30,11 @@ OUT_JSON = os.path.join(DATA, "fomc_data.json")
 OUT_JS = os.path.join(DATA, "fomc_data.js")
 
 CAL_URL = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+# 市场隐含加息/降息概率。CME FedWatch 对本项目出口 IP 全站封禁（403 + scraping 提示），
+# 改用 CFTC 监管的 Kalshi 同类事件合约；每场会议 5 个互斥档，中间价归一化。
+KALSHI_URL = "https://api.elections.kalshi.com/trade-api/v2/markets"
+KALSHI_SERIES = "KXFEDDECISION"
+FW_BUCKETS = ("C26", "C25", "H0", "H25", "H26")
 RATE_URL = "https://www.federalreserve.gov/monetarypolicy/openmarket.htm"
 BASE = "https://www.federalreserve.gov"
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -265,14 +270,14 @@ def build_china_events(years):
             if r["exact"]:
                 start = date(y, m, r["day"])
                 end = start + timedelta(days=r["dur"] - 1)
-                label = f"{m}/{start.day}"
+                label = f"{y}-{m:02d}-{start.day:02d}"
                 xun_txt = XUN_CN.get((start.day - 1) // 10 + 1, "")
             else:
                 a, b = r["xun"]
                 d0 = XUN[a][0]
                 d1 = min(XUN[b][1], _month_end(y, m))
                 start, end = date(y, m, d0), date(y, m, d1)
-                label = f"{m} 月{XUN_CN[a]}" + ("" if a == b else f"~{XUN_CN[b]}")
+                label = f"{y}-{m:02d} {XUN_CN[a]}" + ("" if a == b else f"~{XUN_CN[b]}")
                 xun_txt = XUN_CN[a]
             out.append({
                 "name": r["name"], "start": start.isoformat(), "end": end.isoformat(),
@@ -288,13 +293,81 @@ def build_china_events(years):
                 d0 += timedelta(days=1)
             out.append({
                 "name": "LPR 报价", "start": d0.isoformat(), "end": d0.isoformat(),
-                "label": f"{m}/{d0.day}", "xun": "", "exact": True,
+                "label": f"{y}-{m:02d}-{d0.day:02d}", "xun": "", "exact": True,
                 "type": "货币", "weight": 1,
                 "what": "1 年期与 5 年期 LPR；降息节奏的直接读数",
                 "note": "每月 20 日，遇节假日顺延",
                 "src_name": SRC_PBC[0], "src_url": SRC_PBC[1],
             })
     out.sort(key=lambda x: x["start"])
+    return out
+
+
+def _px(m, *keys):
+    """取价格：新接口是「美元」字符串，老接口是「分」整数，统一成 0~1。"""
+    for k in keys:
+        v = m.get(k)
+        if v in (None, ""):
+            continue
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            continue
+        return f / 100 if f > 1 else f
+    return None
+
+
+def fetch_implied(months=15):
+    """市场隐含的「降息 / 不变 / 加息」概率，按会议逐场聚合。
+
+    Kalshi KXFEDDECISION 每场会议有 5 个互斥合约（降息>25、降息25、不变、
+    加息25、加息>25）。取中间价（无报价则用最近成交），再按 5 档之和归一化，
+    所以三列加起来恒为 100%。
+    """
+    r = requests.get(KALSHI_URL, headers={"User-Agent": UA, "Accept": "application/json"},
+                     params={"series_ticker": KALSHI_SERIES, "status": "open", "limit": 200},
+                     timeout=30)
+    r.raise_for_status()
+    groups = {}
+    for m in ((r.json() or {}).get("markets") or []):
+        groups.setdefault(m.get("event_ticker") or "", []).append(m)
+
+    today, out = date.today(), []
+    for _, g in groups.items():
+        mtg = (g[0].get("close_time") or "")[:10]
+        try:
+            d = datetime.strptime(mtg, "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        if d < today or (d - today).days > months * 31:
+            continue
+        bucket = {}
+        for m in g:
+            code = (m.get("ticker") or "").rsplit("-", 1)[-1]
+            if code not in FW_BUCKETS:
+                continue
+            bid = _px(m, "yes_bid_dollars", "yes_bid")
+            ask = _px(m, "yes_ask_dollars", "yes_ask")
+            last = _px(m, "last_price_dollars", "last_price")
+            if bid is not None and ask is not None and bid + ask > 0:
+                bucket[code] = (bid + ask) / 2
+            elif last is not None:
+                bucket[code] = last
+        if len(bucket) < 3:
+            continue                       # 报价太稀，归一化没有意义
+        tot = sum(bucket.values())
+        if tot <= 0:
+            continue
+        n = {k: v / tot for k, v in bucket.items()}
+        out.append({
+            "date": mtg,
+            "cut": round((n.get("C25", 0) + n.get("C26", 0)) * 100, 1),
+            "hold": round(n.get("H0", 0) * 100, 1),
+            "hike": round((n.get("H25", 0) + n.get("H26", 0)) * 100, 1),
+            "raw": {k: round(v * 100, 1) for k, v in sorted(n.items())},
+        })
+    out.sort(key=lambda x: x["date"])
+    print(f"隐含概率 {len(out)} 场" + (f"：{out[0]['date']} ~ {out[-1]['date']}" if out else ""))
     return out
 
 
@@ -325,6 +398,12 @@ def main():
     if not meetings and not rates:
         print("没有任何数据，退出")
         return 1
+
+    try:
+        implied = fetch_implied()
+    except Exception as e:
+        print(f"隐含概率抓取失败（保留旧数据）：{str(e)[:100]}")
+        implied = old.get("implied", {}).get("items") or []
 
     today = date.today().isoformat()
     past = [m for m in meetings if m["end"] < today]
@@ -359,6 +438,11 @@ def main():
         "meetings": meetings,
         "rates": rates,
         "current": current,
+        "implied": {
+            "items": implied,
+            "source": "Kalshi · Fed funds rate decision (KXFEDDECISION)",
+            "note": "CME FedWatch 对本站出口 IP 封禁，改用 Kalshi 同类事件合约；中间价按 5 档归一化，三列合计 100%",
+        },
         "china": {"events": china_events,
                   "irregular": [{**{k: v for k, v in x.items() if k != "src"},
                                  "src_name": x["src"][0], "src_url": x["src"][1]}

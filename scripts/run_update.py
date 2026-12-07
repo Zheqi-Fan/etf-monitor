@@ -263,6 +263,13 @@ def main():
             log.write(f"FOMC {'ok' if rf is not None and rf.returncode == 0 else 'failed'}\n")
             log.flush()
 
+            # FedWatch 依赖上面刚更新的 FOMC 日期与当前目标区间，必须紧跟其后
+            log.write("\n--- fetch_fedwatch ---\n")
+            log.flush()
+            rw = _run([sys.executable, "scripts/fetch_fedwatch.py"], 300, log)
+            log.write(f"FEDWATCH {'ok' if rw is not None and rw.returncode == 0 else 'failed'}\n")
+            log.flush()
+
         # 中国政策日历的来源链接会随门户改版静默失效（页面只是点不开，没有任何报错）。
         # 所以每次刷新都跑一遍只读审计：13 个 URL 是否 200 + 正文是否真的含该会议。
         # 只读、不写数据，失败也不阻断发布，但一定留痕到日志与 status.json。

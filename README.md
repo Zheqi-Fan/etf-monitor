@@ -276,7 +276,7 @@ ETF Monitor/
 │   ├── index.html            看板主页
 │   ├── method.html           技术细节（口径、数据源、边界）
 │   ├── crowding.html         拥挤度与两融
-│   ├── fomc.html             FOMC 日历与利率
+│   ├── fomc.html             FOMC 日历、利率与隐含概率
 │   ├── econ.html             经济数据日历
 │   ├── hk.html               港股与南向资金
 │   └── assets/
@@ -298,6 +298,7 @@ ETF Monitor/
 │   ├── fetch_data.py         主数据：ETF 份额/净值/行情 + 交叉校验
 │   ├── fetch_deriv.py        核心池两融与中信期货净空头
 │   ├── fetch_fomc.py         FOMC 日历、事件研究、利率序列与相关性
+│   ├── fetch_fedwatch.py     CME FedWatch 隐含概率（pyfedwatch + CNBC 期货价）
 │   ├── fetch_econ.py         经济数据日历
 │   ├── fetch_hk.py           港股指数与南向资金
 │   ├── fetch_intraday.py     20 日同时刻成交额基准（盘中放量面板用）

@@ -113,7 +113,7 @@
     const items = [];
     meetings.forEach(m => {
       if (m.end < today) return;
-      items.push({ start: m.end, end: m.end, label: m.end.slice(5), exact: true,
+      items.push({ start: m.end, end: m.end, label: m.end, exact: true,
         name: 'FOMC 决议', type: '美联储', weight: m.sep ? 4 : 3,
         sub: m.sep ? '含 SEP 点阵图' : '常规会议',
         src_name: '美联储', src_url: 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm' });
@@ -147,6 +147,84 @@
              title="${x.src_name}">${x.src_name} &#8599;</a>
         </span>
       </div>`;
+    }).join('');
+  })();
+
+  /* ---------------- 市场隐含概率 ---------------- */
+  (function impliedTable() {
+    const tb = $('#fwTable tbody');
+    if (!tb) return;
+    const block = F.implied || {};
+    const rows = block.items || [];
+    const rng = $('#fwRange');
+    if (rng && rows.length) rng.textContent = rows[0].date + ' – ' + rows[rows.length - 1].date;
+    if (!rows.length) {
+      tb.innerHTML = '<tr><td colspan="5" class="muted">暂无数据（数据源不可达时保留上一次结果）</td></tr>';
+      return;
+    }
+    const seg = (w, c) => `<span style="display:block;height:9px;width:${Math.max(0, Math.min(100, w))}%;background:${c}"></span>`;
+    tb.innerHTML = rows.map(r => {
+      const soon = away(r.date);
+      const hl = soon >= 0 && soon <= 10;
+      return `<tr${hl ? ' style="background:#f8f9fd"' : ''}>
+        <td style="white-space:nowrap;font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">
+          ${r.date}<em style="font-style:normal;font-size:9.5px;color:var(--faint);margin-left:6px">${soon >= 0 ? 'D-' + soon : '已过'}</em>
+        </td>
+        <td style="font-family:var(--mono);color:#0d7a63">${r.cut.toFixed(1)}%</td>
+        <td style="font-family:var(--mono);color:var(--muted)">${r.hold.toFixed(1)}%</td>
+        <td style="font-family:var(--mono);color:#c7000b">${r.hike.toFixed(1)}%</td>
+        <td style="min-width:170px">
+          <span style="display:flex;gap:1px;width:100%;overflow:hidden;border-radius:2px">
+            ${seg(r.cut, '#0d7a63')}${seg(r.hold, '#b9bfd6')}${seg(r.hike, '#c7000b')}
+          </span>
+        </td>
+      </tr>`;
+    }).join('');
+  })();
+
+  /* ---------------- CME FedWatch 区间分布 ---------------- */
+  (function fedwatchTable() {
+    const tb = $('#fw2Table tbody');
+    if (!tb) return;
+    const W = window.FEDWATCH_DATA || {};
+    const rows = (W.items || []);
+    const M = W.meta || {};
+    const rng = $('#fw2Range');
+    if (rng && rows.length) rng.textContent = rows[0].date + ' – ' + rows[rows.length - 1].date;
+    const px = $('#fw2Px');
+    if (px) px.textContent = M.price_date || '—';
+    if (!rows.length) {
+      tb.innerHTML = '<tr><td colspan="4" class="muted">暂无数据（未安装 pyfedwatch 或合约价格不可达时保留上一次结果）</td></tr>';
+      return;
+    }
+    // 所有出现过的档位，按 bp 升序，用作配色与图例
+    const bps = Array.from(new Set(rows.flatMap(r => (r.dist || []).map(x => x.bp)))).sort((a, b) => a - b);
+    const shade = bp => {
+      const i = bps.indexOf(bp);
+      const t = bps.length > 1 ? i / (bps.length - 1) : 0.5;
+      // 低档（宽松）偏绿，高档（紧缩）偏红
+      const hue = 160 - 160 * t;
+      return `hsl(${hue} 48% 46%)`;
+    };
+    tb.innerHTML = rows.map(r => {
+      const soon = away(r.date);
+      const hl = soon >= 0 && soon <= 10;
+      const segs = (r.dist || []).map(x =>
+        `<i title="${x.range} · ${x.p.toFixed(2)}%" style="display:block;height:9px;`
+        + `width:${Math.max(0.6, Math.min(100, x.p))}%;background:${shade(x.bp)}"></i>`).join('');
+      const legend = (r.dist || []).map(x =>
+        `${x.range} <b style="color:${shade(x.bp)}">${x.p.toFixed(1)}%</b>`).join(' · ');
+      return `<tr${hl ? ' style="background:#f8f9fd"' : ''}>
+        <td style="white-space:nowrap;font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">
+          ${r.date}<em style="font-style:normal;font-size:9.5px;color:var(--faint);margin-left:6px">${soon >= 0 ? 'D-' + soon : '已过'}</em>
+        </td>
+        <td style="white-space:nowrap"><b>${r.mode_range}</b>%</td>
+        <td style="font-family:var(--mono);color:var(--ink-2)">${r.mode_p.toFixed(1)}%</td>
+        <td style="min-width:200px">
+          <span style="display:flex;gap:1px;width:100%;overflow:hidden;border-radius:2px">${segs}</span>
+          <span style="display:block;margin-top:3px;font-size:10px;color:var(--faint);line-height:1.5">${legend}</span>
+        </td>
+      </tr>`;
     }).join('');
   })();
 
