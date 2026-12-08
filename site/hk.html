@@ -56,7 +56,7 @@
       <div>
         <h2>南向净买入 vs 港股指数 <span>亿元 / 点</span></h2>
         <p class="desc">
-          柱子是南向<b>单日净买入</b>（绿＝净买入、红＝净卖出），实线是<b>20 日滚动合计</b>，虚线是所选指数。
+          柱子是南向<b>单日净买入</b>（绿＝净买入、红＝净卖出），虚线是所选指数。
           两者走出剪刀差时，说明港股涨跌不是南向资金推动的。累计值见顶部「南向年内净买入」。
         </p>
       </div>
@@ -82,13 +82,18 @@
     <div class="panel-head">
       <div>
         <h2>南向成交占港股成交比重 <span>%</span></h2>
-        <p class="desc">（港股通买入额＋卖出额）÷ 恒指成交额。占比越高，南向对港股定价的话语权越大。此处区间同时控制下方「三大指数归一化」。</p>
+        <p class="desc">（港股通买入额＋卖出额）÷ 恒指成交额。占比越高，南向对港股定价的话语权越大。虚线是所选指数，用来对照「占比抬升是不是伴随指数同向」。</p>
       </div>
-      <div class="seg" id="hkRangeSeg">
-        <button data-r="1y">近1年</button>
-        <button data-r="3y">近3年</button>
-        <button data-r="5y">近5年</button>
-        <button data-r="all" class="on">全部</button>
+      <div class="seg-row">
+        <div class="seg" id="hkShareIdxSeg">
+          <button data-i="hsi" class="on">恒生指数</button>
+          <button data-i="hstech">恒生科技</button>
+        </div>
+        <div class="seg" id="hkShareSeg">
+          <button data-r="1y" class="on">近1年</button>
+          <button data-r="3y">近3年</button>
+          <button data-r="all">全部</button>
+        </div>
       </div>
     </div>
     <div id="chartHkShare" class="chart mid"></div>
@@ -99,6 +104,12 @@
       <div>
         <h2>恒指 / 国企指数 / 恒生科技 · 归一化对比 <span>区间起点＝100</span></h2>
         <p class="desc">国企指数（HSCEI）是中资<strong>价值股</strong>的主场，恒生科技是<strong>成长股</strong>；两条线的剪刀差就是港股内部的风格轮动。三条都归一到区间起点，方便直接比强弱——原始点位差 6 倍，画在一起会看不出变化。</p>
+      </div>
+      <div class="seg" id="hkRangeSeg">
+        <button data-r="1y">近1年</button>
+        <button data-r="3y">近3年</button>
+        <button data-r="5y">近5年</button>
+        <button data-r="all" class="on">全部</button>
       </div>
     </div>
     <div id="chartHkNorm" class="chart mid"></div>

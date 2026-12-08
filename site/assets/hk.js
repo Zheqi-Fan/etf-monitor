@@ -107,7 +107,6 @@
     const i0 = startIndex(flowState.range);
     const ds = dates.slice(i0);
     const net = (H.net || []).slice(i0);
-    const net20 = (H.net20 || []).slice(i0);
     const m = IDX_META[flowState.idx] || IDX_META.hsi;
     const px = (m.data() || []).slice(i0);
 
@@ -115,13 +114,13 @@
       animation: false,
       grid: { left: 56, right: 62, top: 34, bottom: 30 },
       legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 14, textStyle: chartText,
-        data: ['日净买入', '20日滚动', m.name] },
+        data: ['日净买入', m.name] },
       tooltip: {
         ...tipBase,
         axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(0,6,40,.04)' } },
         formatter: p => {
           const k = p[0].dataIndex;
-          const n = net[k], n20 = net20[k], x = px[k];
+          const n = net[k], x = px[k];
           const row = (label, val, color) =>
             `<div style="display:flex;justify-content:space-between;gap:22px;line-height:1.85">`
             + `<span style="color:#b9bfd6">${label}</span>`
@@ -129,7 +128,6 @@
           return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
             + row('日净买入', n == null ? '—' : num(n, 1) + ' 亿',
                   n == null ? null : (n >= 0 ? '#8fe0c5' : '#ffb9c2'))
-            + row('20日滚动', n20 == null ? '—' : num(n20, 1) + ' 亿')
             + row(m.name, x == null ? '—' : num(x, 0, false), m.color);
         }
       },
@@ -153,11 +151,7 @@
           name: '日净买入', type: 'bar', yAxisIndex: 0, data: net, barMaxWidth: 5, z: 3,
           // 绿涨红跌：净买入为正涂绿，为负涂红
           itemStyle: { color: p => (p.value == null ? 'transparent'
-            : (p.value >= 0 ? 'rgba(13,122,99,.72)' : 'rgba(199,0,11,.72)')) }
-        },
-        {
-          name: '20日滚动', type: 'line', yAxisIndex: 0, data: net20, symbol: 'none', z: 4,
-          lineStyle: { width: 1.8, color: BLUE },
+            : (p.value >= 0 ? 'rgba(13,122,99,.72)' : 'rgba(199,0,11,.72)')) },
           markLine: { silent: true, symbol: 'none', lineStyle: { color: 'rgba(0,6,40,.2)' },
                       label: { show: false }, data: [{ yAxis: 0 }] }
         },
@@ -217,8 +211,11 @@
   }
 
   /* ---------------- 南向成交占比 ---------------- */
+  // 成交占比也有自己的指数/区间切换，默认近一年
+  const shareState = { range: '1y', idx: 'hsi' };
+
   function renderShare() {
-    const i0 = startIndex(state.range);
+    const i0 = startIndex(shareState.range);
     const ds = dates.slice(i0);
     const share = H.share.slice(i0);
     // 20 日均值在整条序列上算完再切，避免窗口开头空一截
@@ -228,30 +225,55 @@
       for (let j = i - 19; j <= i; j++) { if (H.share[j] != null) { s += H.share[j]; c++; } }
       return c ? +(s / c).toFixed(2) : null;
     }).slice(i0);
+    const m = IDX_META[shareState.idx] || IDX_META.hsi;
+    const px = (m.data() || []).slice(i0);
     setOpt(shareChart, {
       animation: false,
-      grid: { left: 46, right: 12, top: 30, bottom: 24 },
+      grid: { left: 46, right: 58, top: 30, bottom: 24 },
       legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 14, textStyle: chartText,
-        data: ['南向成交占比', '20日均值'] },
+        data: ['南向成交占比', '20日均值', m.name] },
       tooltip: {
         ...tipBase,
-        formatter: p => `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
-          + p.map(x => `<div style="display:flex;justify-content:space-between;gap:22px"><span>${x.seriesName}</span><b style="font-family:monospace">${x.value == null ? '—' : num(x.value, 2, false) + '%'}</b></div>`).join('')
+        formatter: p => {
+          const k = p[0].dataIndex;
+          const row = (label, val, color) =>
+            `<div style="display:flex;justify-content:space-between;gap:22px;line-height:1.85">`
+            + `<span style="color:#b9bfd6">${label}</span>`
+            + `<b style="font-family:monospace;color:${color || '#e9ecf5'}">${val}</b></div>`;
+          return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
+            + row('南向成交占比', share[k] == null ? '—' : num(share[k], 2, false) + '%')
+            + row('20日均值', ma[k] == null ? '—' : num(ma[k], 2, false) + '%')
+            + row(m.name, px[k] == null ? '—' : num(px[k], 0, false), m.color);
+        }
       },
       xAxis: xAxisBase(ds),
-      yAxis: {
-        type: 'value', name: '%', nameLocation: 'end', nameGap: 8,
-        nameTextStyle: { ...chartText, fontSize: 10, color: '#a0a7b4', align: 'right' },
-        splitLine: { lineStyle: { color: '#eef0f3' } }, axisLabel: chartText,
-        axisLine: { show: false }, axisTick: { show: false }
-      },
+      yAxis: [
+        {
+          type: 'value', name: '%', nameLocation: 'end', nameGap: 8,
+          nameTextStyle: { ...chartText, fontSize: 10, color: '#a0a7b4', align: 'right' },
+          splitLine: { lineStyle: { color: '#eef0f3' } }, axisLabel: chartText,
+          axisLine: { show: false }, axisTick: { show: false }
+        },
+        {
+          type: 'value', name: '点', nameLocation: 'end', nameGap: 8, position: 'right',
+          nameTextStyle: { ...chartText, fontSize: 10, color: '#a0a7b4', align: 'left' },
+          splitLine: { show: false }, axisLabel: chartText,
+          scale: true, axisLine: { show: false }, axisTick: { show: false }
+        }
+      ],
       series: [
         {
           name: '南向成交占比', type: 'line', data: share, symbol: 'none',
           lineStyle: { width: 1.2, color: 'rgba(0,0,102,.55)' },
           areaStyle: { color: 'rgba(0,0,102,.07)' }
         },
-        { name: '20日均值', type: 'line', data: ma, symbol: 'none', lineStyle: { width: 1.6, color: GOLD } }
+        { name: '20日均值', type: 'line', data: ma, symbol: 'none', lineStyle: { width: 1.6, color: GOLD } },
+        {
+          name: m.name, type: 'line', yAxisIndex: 1, data: px, symbol: 'none', z: 5,
+          lineStyle: { width: 1.5, color: m.color, type: 'dashed' },
+          endLabel: { show: true, distance: 4, fontSize: 10, color: m.color,
+            fontFamily: 'monospace', formatter: p => p.value == null ? '' : p.value.toFixed(0) }
+        }
       ]
     });
   }
@@ -291,6 +313,20 @@
     b.classList.add('on');
     flowState.range = b.dataset.r;
     renderFlowIdx();
+  }));
+
+  /* ---------------- 成交占比的两个切换 ---------------- */
+  $$('#hkShareIdxSeg button').forEach(b => b.addEventListener('click', () => {
+    $$('#hkShareIdxSeg button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    shareState.idx = b.dataset.i;
+    renderShare();
+  }));
+  $$('#hkShareSeg button').forEach(b => b.addEventListener('click', () => {
+    $$('#hkShareSeg button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    shareState.range = b.dataset.r;
+    renderShare();
   }));
 
   renderFlowIdx();
