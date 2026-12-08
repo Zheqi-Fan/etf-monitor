@@ -91,27 +91,47 @@
   }
   function setOpt(c, opt) { if (c) c.setOption(opt, true); }
 
-  const cumChart = mk($('#chartHkCum'), {});
-  const flowChart = mk($('#chartHkFlow'), {});
+  const flowIdxChart = mk($('#chartHkFlowIdx'), {});
   const shareChart = mk($('#chartHkShare'), {});
   const normChart = mk($('#chartHkNorm'), {});
 
-  /* ---------------- 累计净买入 vs 恒指 ---------------- */
-  function renderCum() {
-    const i0 = startIndex(state.range);
+  /* ---------------- 南向净买入 vs 港股指数（合并图） ---------------- */
+  // 独立状态：这张图的区间与指数切换不影响其它图（成交占比/归一化仍跟随顶部 seg）
+  const flowState = { range: '1y', idx: 'hsi' };
+  const IDX_META = {
+    hsi:    { name: '恒生指数', color: GOLD,      data: () => H.hsi },
+    hstech: { name: '恒生科技', color: '#5b7cc4', data: () => H.hstech },
+  };
+
+  function renderFlowIdx() {
+    const i0 = startIndex(flowState.range);
     const ds = dates.slice(i0);
-    const cum = H.cum.slice(i0);
-    const hsi = H.hsi.slice(i0);
-    setOpt(cumChart, {
+    const net = (H.net || []).slice(i0);
+    const net20 = (H.net20 || []).slice(i0);
+    const m = IDX_META[flowState.idx] || IDX_META.hsi;
+    const px = (m.data() || []).slice(i0);
+
+    setOpt(flowIdxChart, {
       animation: false,
-      grid: { left: 56, right: 62, top: 34, bottom: 28 },
+      grid: { left: 56, right: 62, top: 34, bottom: 30 },
       legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 14, textStyle: chartText,
-        data: ['南向累计净买入', '恒生指数'] },
+        data: ['日净买入', '20日滚动', m.name] },
       tooltip: {
         ...tipBase,
-        formatter: p => `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
-          + `<div style="display:flex;justify-content:space-between;gap:22px"><span>南向累计</span><b style="font-family:monospace">${p[0].value == null ? '—' : num(p[0].value, 0, false) + ' 亿'}</b></div>`
-          + `<div style="display:flex;justify-content:space-between;gap:22px"><span>恒生指数</span><b style="font-family:monospace">${p[1] && p[1].value != null ? num(p[1].value, 0, false) : '—'}</b></div>`
+        axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(0,6,40,.04)' } },
+        formatter: p => {
+          const k = p[0].dataIndex;
+          const n = net[k], n20 = net20[k], x = px[k];
+          const row = (label, val, color) =>
+            `<div style="display:flex;justify-content:space-between;gap:22px;line-height:1.85">`
+            + `<span style="color:#b9bfd6">${label}</span>`
+            + `<b style="font-family:monospace;color:${color || '#e9ecf5'}">${val}</b></div>`;
+          return `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
+            + row('日净买入', n == null ? '—' : num(n, 1) + ' 亿',
+                  n == null ? null : (n >= 0 ? '#8fe0c5' : '#ffb9c2'))
+            + row('20日滚动', n20 == null ? '—' : num(n20, 1) + ' 亿')
+            + row(m.name, x == null ? '—' : num(x, 0, false), m.color);
+        }
       },
       xAxis: xAxisBase(ds),
       yAxis: [
@@ -119,61 +139,33 @@
           type: 'value', name: '亿', nameLocation: 'end', nameGap: 8,
           nameTextStyle: { ...chartText, fontSize: 10, color: '#a0a7b4', align: 'right' },
           splitLine: { lineStyle: { color: '#eef0f3' } }, axisLabel: chartText,
-          scale: true, axisLine: { show: false }, axisTick: { show: false }
+          axisLine: { show: false }, axisTick: { show: false }
         },
         {
           type: 'value', name: '点', nameLocation: 'end', nameGap: 8, position: 'right',
           nameTextStyle: { ...chartText, fontSize: 10, color: '#a0a7b4', align: 'left' },
           splitLine: { show: false }, axisLabel: chartText,
-          scale: true, axisLine: { show: false }, axisTick: { show: false }
+          scale: true, axisLine: { show: false }, axisTick: { show: false }   // 指数轴自适应，不拉到零
         }
       ],
       series: [
         {
-          name: '南向累计净买入', type: 'line', data: cum, symbol: 'none',
-          lineStyle: { width: 2.2, color: BLUE },
-          areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(0,0,102,.18)' }, { offset: 1, color: 'rgba(0,0,102,0)' }]) }
+          name: '日净买入', type: 'bar', yAxisIndex: 0, data: net, barMaxWidth: 5, z: 3,
+          // 绿涨红跌：净买入为正涂绿，为负涂红
+          itemStyle: { color: p => (p.value == null ? 'transparent'
+            : (p.value >= 0 ? 'rgba(13,122,99,.72)' : 'rgba(199,0,11,.72)')) }
         },
         {
-          name: '恒生指数', type: 'line', yAxisIndex: 1, data: hsi, symbol: 'none',
-          lineStyle: { width: 1.4, color: '#8f97b8', type: 'dashed' }
-        }
-      ]
-    });
-  }
-
-  /* ---------------- 日净买入 + 20 日滚动 ---------------- */
-  function renderFlow() {
-    const i0 = startIndex(state.range);
-    const ds = dates.slice(i0);
-    const net = H.net.slice(i0);
-    const net20 = H.net20.slice(i0);
-    setOpt(flowChart, {
-      animation: false,
-      grid: { left: 46, right: 12, top: 30, bottom: 24 },
-      legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, itemGap: 14, textStyle: chartText,
-        data: ['日净买入', '20日滚动'] },
-      tooltip: {
-        ...tipBase,
-        formatter: p => `<div style="font-family:monospace;color:#b9bfd6;margin-bottom:5px">${p[0].axisValue}</div>`
-          + p.map(x => `<div style="display:flex;justify-content:space-between;gap:22px"><span>${x.seriesName}</span><b style="font-family:monospace">${x.value == null ? '—' : num(x.value, 1) + ' 亿'}</b></div>`).join('')
-      },
-      xAxis: xAxisBase(ds),
-      yAxis: {
-        type: 'value', name: '亿', nameLocation: 'end', nameGap: 8,
-        nameTextStyle: { ...chartText, fontSize: 10, color: '#a0a7b4', align: 'right' },
-        splitLine: { lineStyle: { color: '#eef0f3' } }, axisLabel: chartText,
-        axisLine: { show: false }, axisTick: { show: false }
-      },
-      series: [
-        {
-          name: '日净买入', type: 'bar', data: net, barMaxWidth: 5,
-          itemStyle: { color: p => (p.value >= 0 ? 'rgba(199,0,11,.45)' : 'rgba(13,122,99,.45)') }
-        },
-        {
-          name: '20日滚动', type: 'line', data: net20, symbol: 'none',
+          name: '20日滚动', type: 'line', yAxisIndex: 0, data: net20, symbol: 'none', z: 4,
           lineStyle: { width: 1.8, color: BLUE },
-          markLine: { silent: true, symbol: 'none', lineStyle: { color: 'rgba(0,6,40,.2)' }, label: { show: false }, data: [{ yAxis: 0 }] }
+          markLine: { silent: true, symbol: 'none', lineStyle: { color: 'rgba(0,6,40,.2)' },
+                      label: { show: false }, data: [{ yAxis: 0 }] }
+        },
+        {
+          name: m.name, type: 'line', yAxisIndex: 1, data: px, symbol: 'none', z: 5,
+          lineStyle: { width: 1.5, color: m.color, type: 'dashed' },
+          endLabel: { show: true, distance: 4, fontSize: 10, color: m.color,
+            fontFamily: 'monospace', formatter: p => p.value == null ? '' : p.value.toFixed(0) }
         }
       ]
     });
@@ -279,17 +271,30 @@
     </tr>`).join('') : '<tr><td colspan="7" class="muted">暂无数据</td></tr>';
   }
 
-  /* ---------------- 区间按钮 ---------------- */
+  /* ---------------- 区间按钮（成交占比 / 归一化共用） ---------------- */
   $$('#hkRangeSeg button').forEach(b => b.addEventListener('click', () => {
     $$('#hkRangeSeg button').forEach(x => x.classList.remove('on'));
     b.classList.add('on');
     state.range = b.dataset.r;
-    renderCum(); renderNorm(); renderFlow(); renderShare();
+    renderNorm(); renderShare();
   }));
 
-  renderCum();
+  /* ---------------- 合并图自己的两个切换 ---------------- */
+  $$('#hkIdxSeg button').forEach(b => b.addEventListener('click', () => {
+    $$('#hkIdxSeg button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    flowState.idx = b.dataset.i;
+    renderFlowIdx();
+  }));
+  $$('#hkFlowSeg button').forEach(b => b.addEventListener('click', () => {
+    $$('#hkFlowSeg button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    flowState.range = b.dataset.r;
+    renderFlowIdx();
+  }));
+
+  renderFlowIdx();
   renderNorm();
-  renderFlow();
   renderShare();
 
   let rt;
@@ -297,7 +302,7 @@
     clearTimeout(rt);
     rt = setTimeout(() => {
       charts.forEach(c => c.resize());
-      renderCum(); renderNorm(); renderFlow(); renderShare();
+      renderFlowIdx(); renderNorm(); renderShare();
     }, 150);
   });
 })();
