@@ -45,3 +45,22 @@ CME FedWatch 隐含概率、以及中国政策日历的来源链接审计。
 - 页面改动后用 `python3 scripts/build_site.py` 构建，并检查 `dist/` 产物。
 - 涉及线上数据的提交，推送后确认 GitHub Actions 为 `success`，并抽查
   `https://zheqi-fan.github.io/etf-monitor/data/*.js` 是否已更新。
+
+## 4. 项目必须放在 `~/Documents` 之外
+
+macOS 把 `~/Documents`、`~/Desktop`、`~/Downloads` 列为 TCC 保护目录。
+launchd 拉起的 `/bin/bash` 若没有「完全磁盘访问」授权，连 `cd` 进项目目录都会失败，
+表现为定时任务每次秒退：
+
+```
+/bin/bash: .../launchd_run.sh: Operation not permitted
+last exit code = 126
+```
+
+正确做法是把项目放在 `~/etf-monitor` 这类普通路径（`deploy/migrate-to-home.sh`
+一条命令完成迁移 + 改 plist + 重载）。迁移后旧路径留一个软链，编辑器与历史引用不断。
+
+排查顺序：`launchctl print gui/$(id -u)/com.stateflow.etfmonitor | grep 'last exit code'`
+→ 126 就是权限，0 才算通。
+
+**不要**通过给 `/bin/bash` 加完全磁盘访问来绕过 —— 那等于让所有 shell 脚本跳出 TCC。

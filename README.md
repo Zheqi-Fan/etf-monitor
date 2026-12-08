@@ -188,6 +188,11 @@ nginx -t && nginx -s reload
 
 调度已改用 macOS `launchd`（`deploy/com.stateflow.etfmonitor.plist`），由系统直接执行 `launchd_run.sh`，不依赖 DSH 对话通道。两个时间共用同一 job，并用 `.launchd.lock` 防止重叠。
 
+> **项目不能放在 `~/Documents` 下。** 该目录受 macOS TCC 保护，launchd 的 `/bin/bash`
+> 没有「完全磁盘访问」就进不去，定时任务会以 `exit code 126` 秒退。
+> 迁到 `~/etf-monitor` 用 `bash deploy/migrate-to-home.sh`（自动改 plist、重载、自检）。
+> 详见 [AGENTS.md](AGENTS.md)。
+
 `run_update.py` 一次跑完四步，任一步失败都会在 `update.log` 和 `RESULT` 行留下状态：
 
 ```
