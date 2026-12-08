@@ -115,7 +115,13 @@ def prefetch_batch(etfs, force=False):
         sh = _query("etf_share_size", win, "trade_date,ts_code,total_share,total_size,nav,close")
         dl = _query("fund_daily", win, "trade_date,ts_code,close,amount")
     except Exception as e:
-        print(f"   [batch] 批量预取失败，回退逐只：{str(e)[:60]}")
+        msg = str(e)
+        print(f"   [batch] 批量预取失败：{msg[:60]}")
+        if "429" in msg or "连接超限" in msg or "过多线程" in msg:
+            # 配额已满。此时逐只回退要做 40 次请求、每次都耗尽退避，
+            # 既拖长十几分钟又进一步挤压网关 —— 直接读本地缓存，等下一轮再补。
+            _BATCHED.update(e_["code"] for e_ in etfs)
+            return "ratelimit"
         return False
     if sh.empty and dl.empty:
         return False
@@ -216,41 +222,55 @@ TS_INDEX = {
 _IDX_BATCHED = set()
 
 
-def prefetch_index(icodes, force=False):
+def prefetch_index(icodes, force=False, end=None):
     """按 trade_date 一次取回全部所需指数，替代逐只 11 次请求。
 
     只补缓存缺口的那几天（通常 1 天），单次可拿到全市场 9 千多个指数。
+    `end` 是"数据已发布到哪天"的上界（由调用方按 ETF 份额缓存算出）；
+    不给则退回今天。**必须传**，否则盘中会把当天这条不存在的 EOD 也请求一次。
+
+    返回值：
+      "ok"         已处理，逐只路径不必再查
+      "ratelimit"  撞 429 —— 调用方不要再逐只重试（只会更挤），直接用缓存
+      "skip"       不适用（force / 无缓存 / 缺口过大），走原有逐只路径
     """
     if force or not enabled() or not icodes:
-        return False
+        return "skip"
     lasts = []
     for ic in icodes:
         if ic not in TS_INDEX:
-            return False
+            return "skip"
         old = _read(os.path.join(RAW, f"ts_idx_{ic}.csv"), ["date", "close", "amount"])
         if not len(old):
-            return False
+            return "skip"
         lasts.append(pd.to_datetime(old["date"].max()))
     first = min(lasts)
-    if (pd.Timestamp(TODAY) - first).days > 40:
-        return False
-    days = pd.bdate_range(first + pd.Timedelta(days=1), pd.Timestamp(TODAY))
+    cap = pd.Timestamp(end or TODAY)
+    if cap <= first:
+        _IDX_BATCHED.update(icodes)     # 缓存已覆盖到上界，无事可做
+        return "ok"
+    if (cap - first).days > 40:
+        return "skip"
+    days = pd.bdate_range(first + pd.Timedelta(days=1), cap)
     if len(days) > 15:
-        return False
+        return "skip"
     frames = []
     for d in days:
         try:
             df = _query("index_daily", {"trade_date": d.strftime("%Y%m%d")},
                         "trade_date,ts_code,close,amount")
         except Exception as e:
-            print(f"   [idx batch] {d:%Y%m%d} 失败：{str(e)[:50]}")
-            return False
+            msg = str(e)
+            print(f"   [idx batch] {d:%Y%m%d} 失败：{msg[:50]}")
+            if "429" in msg or "连接超限" in msg or "过多线程" in msg:
+                return "ratelimit"      # 配额已满，逐只重试只会更糟
+            return "skip"
         if len(df):
             frames.append(df[df["ts_code"].isin(TS_INDEX.values())])
     if not frames:
         # 缺口那几天上游还没有数据（如盘中查当日 EOD），缓存已是最新，不必再逐只查
         _IDX_BATCHED.update(icodes)
-        return True
+        return "ok"
     new = pd.concat(frames, ignore_index=True)
     rev = {v: k for k, v in TS_INDEX.items()}
     for tc, g in new.groupby("ts_code"):

@@ -67,6 +67,25 @@ def _ymd(s):
 
 
 # ---------------------------------------------------------------- 抓取
+_TRADE_CAL_CACHE = {}
+
+
+def trade_cal_opens(start_ymd):
+    """交易日历（只取开市日）。同一次运行里多处要用，做进程内缓存，避免重复请求。
+
+    日历本身不变，一次运行请求两遍纯属浪费；这也是唯一"拉全历史"的调用
+    （2012/2022 至今约 3.4 千行，行数不大但没必要跑两次）。
+    """
+    if start_ymd in _TRADE_CAL_CACHE:
+        return _TRADE_CAL_CACHE[start_ymd]
+    cal = ts._query("trade_cal", {"exchange": "SSE", "start_date": start_ymd,
+                                  "end_date": datetime.now().strftime("%Y%m%d"), "is_open": "1"},
+                    "cal_date")
+    opens = sorted(cal["cal_date"].astype(str))
+    _TRADE_CAL_CACHE[start_ymd] = opens
+    return opens
+
+
 def fetch_margin():
     """三所两融汇总，按日合计。字段全为元。"""
     old = pd.read_csv(MARGIN_CSV) if os.path.exists(MARGIN_CSV) else pd.DataFrame()
@@ -186,9 +205,7 @@ def fetch_ashare_float_mv():
     """
     old = pd.read_csv(MVINFO_CSV) if os.path.exists(MVINFO_CSV) else pd.DataFrame(columns=["date", "float_mv"])
     have = set(old["date"].astype(str)) if len(old) else set()
-    cal = ts._query("trade_cal", {"exchange": "SSE", "start_date": MV_START,
-                                  "end_date": datetime.now().strftime("%Y%m%d"), "is_open": "1"}, "cal_date")
-    opens = sorted(cal["cal_date"].astype(str))
+    opens = trade_cal_opens(MV_START)
     iso = lambda d: f"{d[:4]}-{d[4:6]}-{d[6:]}"
     need = [d for d in opens if iso(d) not in have]
     if not need:
@@ -230,9 +247,7 @@ def fetch_float_mv(days):
         old = pd.concat([old, part], ignore_index=True).drop_duplicates("date", keep="last")
     if days <= 0:
         return old
-    cal = ts._query("trade_cal", {"exchange": "SSE", "start_date": START,
-                                  "end_date": datetime.now().strftime("%Y%m%d"), "is_open": "1"}, "cal_date")
-    opens = sorted(cal["cal_date"].astype(str))[-days:]
+    opens = trade_cal_opens(START)[-days:]
     iso = lambda d: f"{d[:4]}-{d[4:6]}-{d[6:]}"
     have = set(old["date"].astype(str)) if len(old) else set()
     need = [d for d in opens if iso(d) not in have]

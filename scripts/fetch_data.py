@@ -321,8 +321,12 @@ def build_raw(force=False):
     start, end = config.START_DATE, TODAY
 
     # 增量场景下把 2×N 次逐只请求压成 2 次批量请求（整条管线最慢的一段）
-    if ts_src.enabled() and ts_src.prefetch_batch(config.ETFS, force):
+    etf_state = ts_src.prefetch_batch(config.ETFS, force) if ts_src.enabled() else False
+    if etf_state is True:
         print("   已批量预取份额/日线（2 次请求，替代逐只 40 次）")
+    elif etf_state == "ratelimit":
+        # 批量撞限流：已把全部代码标记为"读缓存"，下面的逐只循环不会再发请求
+        print("   份额/日线批量撞限流，本次直接用本地缓存（下一轮再补）")
 
     # 指数只补到「ETF 数据也覆盖到的那一天」：盘中未收盘的 bar 不该触发东财回退
     _ends = []
@@ -370,9 +374,16 @@ def build_raw(force=False):
             print(f"   {code}: 份额 {a} / 净值 {b} / 行情 {c}  [{src}]")
 
     print("② 抓取指数 …")
-    if ts_src.enabled() and ts_src.prefetch_index(list(config.INDEXES), force):
-        print("   已按交易日批量取回指数（1 次请求，替代逐只 11 次）")
-    for icode, meta in config.INDEXES.items():
+    idx_state = "skip"
+    if ts_src.enabled():
+        # end=data_end：只补到"份额数据也到了的那天"，不去请求当天还不存在的 EOD
+        idx_state = ts_src.prefetch_index(list(config.INDEXES), force, end=data_end)
+        if idx_state == "ok":
+            print("   已按交易日批量取回指数（1 次请求，替代逐只 11 次）")
+        elif idx_state == "ratelimit":
+            # 配额已满时逐只重试毫无意义：11 个指数各耗尽 90s 退避，把一轮拖长 10 分钟
+            print("   指数批量撞限流，本次跳过逐只重试，直接用缓存")
+    for icode, meta in (config.INDEXES.items() if idx_state != "ratelimit" else []):
         df = pd.DataFrame()
         # Tushare 指数优先（稳定、含 2018+）；失败或滞后才走东财
         if ts_src.enabled():

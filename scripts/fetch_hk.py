@@ -120,11 +120,23 @@ def fetch_indices():
 
 # ------------------------------------------------------------ 南向资金
 def fetch_southbound(pro):
+    """南向净买入（按年缓存）。
+
+    历史年度（< 今年）只要本地有缓存就直接用，不再请求 —— 往年数据不会变，
+    每次重抓 9 个年度既慢（10 次调用、单次 30s 级）又无谓消耗网关配额。
+    只对「今年」发请求；失败时回落到当年缓存。
+    """
     import pandas as pd
+    cur_year = date.today().year
     frames = []
-    for y in range(2017, date.today().year + 1):
-        # 按年落盘：网关限流时用上一年度缓存兜底，避免整年南向数据被静默删掉
+    for y in range(2017, cur_year + 1):
         cache = os.path.join(RAW, f"ggt_{y}.csv")
+        cached = pd.read_csv(cache, dtype={"trade_date": str}) if os.path.exists(cache) else None
+
+        if y < cur_year and cached is not None and len(cached):
+            frames.append(cached)          # 往年已完结，直接读盘，不发请求
+            continue
+
         got = None
         for attempt in range(3):
             try:
@@ -138,8 +150,8 @@ def fetch_southbound(pro):
         if got is not None:
             got.to_csv(cache, index=False)
             frames.append(got)
-        elif os.path.exists(cache):
-            frames.append(pd.read_csv(cache, dtype={"trade_date": str}))
+        elif cached is not None and len(cached):
+            frames.append(cached)
             print(f"  ggt_daily {y} 使用本地缓存")
         time.sleep(0.4)
     if not frames:
