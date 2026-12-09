@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-09 09:01",
- "asof": "2026-12-07",
+ "generated_at": "2026-12-09 09:34",
+ "asof": "2026-12-08",
  "thresholds": {
   "warn": 1.0,
   "fail": 2.0
@@ -113,7 +113,7 @@
    "name": "沪深300ETF嘉实",
    "exch": "SZ",
    "source": "深交所份额",
-   "days": 16,
+   "days": 17,
    "share_dev_pct": 0.0,
    "nav_dev_pct": 0.0,
    "status": "ok"
@@ -123,7 +123,7 @@
    "name": "创业板ETF易方达",
    "exch": "SZ",
    "source": "深交所份额",
-   "days": 16,
+   "days": 17,
    "share_dev_pct": 0.0,
    "nav_dev_pct": 0.0,
    "status": "ok"
@@ -133,7 +133,7 @@
    "name": "中证1000ETF华夏",
    "exch": "SZ",
    "source": "深交所份额",
-   "days": 16,
+   "days": 17,
    "share_dev_pct": 0.0,
    "nav_dev_pct": 0.0,
    "status": "ok"
@@ -143,7 +143,7 @@
    "name": "中证500ETF嘉实",
    "exch": "SZ",
    "source": "深交所份额",
-   "days": 16,
+   "days": 17,
    "share_dev_pct": 0.0,
    "nav_dev_pct": 0.0,
    "status": "ok"
@@ -153,7 +153,7 @@
    "name": "中证1000ETF富国",
    "exch": "SZ",
    "source": "深交所份额",
-   "days": 16,
+   "days": 17,
    "share_dev_pct": 0.0,
    "nav_dev_pct": 0.0,
    "status": "ok"
@@ -163,7 +163,7 @@
    "name": "中证1000ETF易方达",
    "exch": "SZ",
    "source": "深交所份额",
-   "days": 16,
+   "days": 17,
    "share_dev_pct": 0.0,
    "nav_dev_pct": 0.0,
    "status": "ok"
@@ -173,7 +173,7 @@
    "name": "创业板50ETF华安",
    "exch": "SZ",
    "source": "深交所份额",
-   "days": 16,
+   "days": 17,
    "share_dev_pct": 0.0,
    "nav_dev_pct": 0.0,
    "status": "ok"
@@ -193,7 +193,7 @@
    "name": "中证A500ETF国泰",
    "exch": "SZ",
    "source": "深交所份额",
-   "days": 16,
+   "days": 17,
    "share_dev_pct": 0.0,
    "nav_dev_pct": 0.0,
    "status": "ok"
