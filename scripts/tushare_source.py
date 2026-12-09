@@ -90,12 +90,15 @@ SA_COLS = ["date", "shares_wan", "nav", "aum_wan"]
 DL_COLS = ["date", "close", "amount"]
 
 
-def prefetch_batch(etfs, force=False):
+def prefetch_batch(etfs, force=False, with_share=True):
     """用 ts_code 逗号列表把「份额+日线」压成 2 次请求。
 
     Tushare 的 etf_share_size / fund_daily 支持一次查多只。逐只查询要
     2×N 次往返（核心池 40 次），是整条管线最慢的一段；批量后固定 2 次。
     仅在增量场景可用（单次返回行数有上限），首次/全量重建仍走逐只。
+
+    `with_share=False`：交易所已拿到份额时跳过 etf_share_size，
+    只补 fund_daily（日线价格/成交额仍是 Tushare 主力），本批请求从 2 次降到 1 次。
     返回 True 表示批量成功。
     """
     if force or not enabled() or not etfs:
@@ -112,7 +115,8 @@ def prefetch_batch(etfs, force=False):
     codes = ",".join(_ts_code(e["code"], e["ex"]) for e in etfs)
     win = {"ts_code": codes, "start_date": start.strftime("%Y%m%d"), "end_date": pd.to_datetime(TODAY).strftime("%Y%m%d")}
     try:
-        sh = _query("etf_share_size", win, "trade_date,ts_code,total_share,total_size,nav,close")
+        sh = (_query("etf_share_size", win, "trade_date,ts_code,total_share,total_size,nav,close")
+              if with_share else pd.DataFrame())
         dl = _query("fund_daily", win, "trade_date,ts_code,close,amount")
     except Exception as e:
         msg = str(e)
@@ -123,7 +127,7 @@ def prefetch_batch(etfs, force=False):
             _BATCHED.update(e_["code"] for e_ in etfs)
             return "ratelimit"
         return False
-    if sh.empty and dl.empty:
+    if (sh.empty if with_share else True) and dl.empty:
         return False
     for e in etfs:
         tc = _ts_code(e["code"], e["ex"])

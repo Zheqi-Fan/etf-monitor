@@ -90,8 +90,10 @@ last exit code = 126
 2. **深市 → 深交所** `szse.cn` `scsj_fund_jjgm`
 3. 两者都拿不到 → **才**用 Tushare `etf_share_size`
 
-只要交易所拿到了数据，**就不再为份额请求 Tushare**（`build_raw` 里的分支会直接
-`mark_source(上交所/深交所)` 并跳过 `ts_src.fetch_share`）。
+只要交易所拿到了数据，**就不再为份额请求 Tushare**：
+`build_raw` 先把沪市（上交所批量）和深市（深交所逐只）份额都取到手，再调
+`prefetch_batch(..., with_share=False)` —— 只补 `fund_daily` 日线，整批从 2 次请求降到 1 次。
+交易所任一侧取不全，才 `with_share=True` 走完整的 Tushare 预取。
 上交所接口按交易日落盘，**一次请求返回当日全部 ETF**，所以补 N 天只要 N 次请求，
 与标的数量无关；连续 3 个日期失败即判定接口不可用，整段回退 Tushare。
 
@@ -112,6 +114,10 @@ last exit code = 126
   误差 0.07%（最大 3.2%），不能进流量计算 —— `_read_sse_cache` 只保留 `shares_wan`。
 - 新浪净值在**分红除权日**给的是除权后值（实测差 34~179 bp），会让当天
   `flow = Δ份额 × nav` 失真，所以历史净值也以 Tushare 底稿为准。
+
+**因此 `data/raw/ts_share_*.csv` 会在切换到交易所源的那天「冻结」**——这是预期行为，
+不是故障。它作为历史底稿继续被读取，只是不再追加新日期；新日期由交易所缓存提供。
+同理 `ts_daily_*.csv` 仍由 `fund_daily` 继续更新（日线价格/成交额Tushare 仍是主力）。
 
 **验收标准：改完后重跑 `fetch_data`，`data/dashboard_data.json` 必须与改造前
 逐字段完全一致**（`latest` 22 个指标 + `total/hs300/sh/families/family_cum` 全序列）。

@@ -409,13 +409,32 @@ def build_raw(force=False):
     print("① 抓取 ETF 份额 / 净值 / 行情 …")
     start, end = config.START_DATE, TODAY
 
-    # 增量场景下把 2×N 次逐只请求压成 2 次批量请求（整条管线最慢的一段）
-    etf_state = ts_src.prefetch_batch(config.ETFS, force) if ts_src.enabled() else False
+    # 份额先走交易所（上交所批量 / 深交所逐只）。拿到了就不再为份额请求 Tushare
+    sse_ok = fetch_sse_shares(config.ETFS, start, end, force)
+    sz_ok = True
+    for e in config.ETFS:
+        if e["ex"] != "SZ":
+            continue
+        try:
+            fetch_szse_shares(e["code"], start, end, force)
+        except Exception as err:
+            sz_ok = False
+            print(f"   [SZSE {e['code']}] {str(err)[:50]}")
+    exchange_ok = bool(sse_ok) and sz_ok
+    if exchange_ok:
+        print(f"   交易所份额已取得（沪市 {len(sse_ok)} 只 + 深市 8 只），本批不再请求 Tushare 份额")
+    else:
+        print("   交易所份额不完整，本轮回退 Tushare 份额")
+
+    # 批量预取：交易所已覆盖份额时只补日线（1 次请求），否则份额+日线（2 次）
+    etf_state = (ts_src.prefetch_batch(config.ETFS, force, with_share=not exchange_ok)
+                 if ts_src.enabled() else False)
     if etf_state is True:
-        print("   已批量预取份额/日线（2 次请求，替代逐只 40 次）")
+        n_req = 1 if exchange_ok else 2
+        print(f"   已批量预取（{n_req} 次请求，替代逐只 40 次）")
     elif etf_state == "ratelimit":
         # 批量撞限流：已把全部代码标记为"读缓存"，下面的逐只循环不会再发请求
-        print("   份额/日线批量撞限流，本次直接用本地缓存（下一轮再补）")
+        print("   批量预取撞限流，本次直接用本地缓存（下一轮再补）")
 
     # 指数只补到「ETF 数据也覆盖到的那一天」：盘中未收盘的 bar 不该触发东财回退
     _ends = []
@@ -425,22 +444,11 @@ def build_raw(force=False):
             _ends.append(str(_c["date"].max()))
     data_end = max(_ends) if _ends else TODAY
 
-    # 份额一律**交易所优先**（上交所批量 / 深交所逐只），交易所不可用才回退 Tushare
-    sse_ok = fetch_sse_shares(config.ETFS, config.START_DATE, TODAY, force)
-    if sse_ok:
-        print(f"   上交所份额已取得（{len(sse_ok)} 只沪市 ETF），本批沪市标的不再请求 Tushare 份额")
-
     def one(e):
         code, ex = e["code"], e["ex"]
         # ① 交易所份额 → 不需要 Tushare
-        if ex == "SH":
-            ex_share = _read_sse_cache(code)
-        else:
-            try:
-                ex_share = fetch_szse_shares(code, start, end, force)
-            except Exception as err:
-                ex_share = read_cache(f"szse_{code}", ["date", "shares_wan"])
-                print(f"   [SZSE {code}] {str(err)[:50]}")
+        ex_share = (_read_sse_cache(code) if ex == "SH"
+                    else read_cache(f"szse_{code}", ["date", "shares_wan"]))
         if len(ex_share):
             n = fetch_nav(code, force)
             k = fetch_kline("1." + code if ex == "SH" else "0." + code,
