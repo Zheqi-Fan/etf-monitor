@@ -436,12 +436,14 @@ def build_raw(force=False):
         # 批量撞限流：已把全部代码标记为"读缓存"，下面的逐只循环不会再发请求
         print("   批量预取撞限流，本次直接用本地缓存（下一轮再补）")
 
-    # 指数只补到「ETF 数据也覆盖到的那一天」：盘中未收盘的 bar 不该触发东财回退
+    # 指数只补到「ETF 数据也覆盖到的那一天」：盘中未收盘的 bar 不该触发东财回退。
+    # 份额历史底稿（ts_share）已冻结，真实末日要看交易所缓存，否则数据日会停在切换日。
     _ends = []
     for _e in config.ETFS:
-        _c = read_cache(f"ts_share_{_e['code']}", ["date", "shares_wan", "nav", "aum_wan"])
-        if len(_c):
-            _ends.append(str(_c["date"].max()))
+        for _cid in (f"ts_share_{_e['code']}", f"sse_{_e['code']}", f"szse_{_e['code']}"):
+            _c = read_cache(_cid, ["date", "shares_wan", "nav", "aum_wan"])
+            if len(_c):
+                _ends.append(str(_c["date"].max()))
     data_end = max(_ends) if _ends else TODAY
 
     def one(e):
