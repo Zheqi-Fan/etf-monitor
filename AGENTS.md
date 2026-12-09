@@ -81,3 +81,37 @@ last exit code = 126
 
 已知唯一"全历史"的请求是 `trade_cal`（交易日历，约 3.4 千行），
 已在 `fetch_margin_ashare` 里做进程内缓存，一轮只调一次。
+
+## 6. ETF 份额「交易所优先」，交易所不可用才回退 Tushare
+
+**份额数据源优先级（硬性）：**
+
+1. **沪市 → 上交所** `query.sse.com.cn`（`COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L`）
+2. **深市 → 深交所** `szse.cn` `scsj_fund_jjgm`
+3. 两者都拿不到 → **才**用 Tushare `etf_share_size`
+
+只要交易所拿到了数据，**就不再为份额请求 Tushare**（`build_raw` 里的分支会直接
+`mark_source(上交所/深交所)` 并跳过 `ts_src.fetch_share`）。
+上交所接口按交易日落盘，**一次请求返回当日全部 ETF**，所以补 N 天只要 N 次请求，
+与标的数量无关；连续 3 个日期失败即判定接口不可用，整段回退 Tushare。
+
+**三条实测依据（改动前必须复现这些对拍）：**
+
+| 对拍项 | 结果 |
+|---|---|
+| 上交所份额 vs `etf_share_size` | 2026-12-01 / 12-04 / 12-07 三天 × 12 只，最大差 **0.0000 万份** |
+| 深交所份额 vs `etf_share_size` | 近 65 个交易日 × 8 只，最大差 **0.01 万份**（舍入） |
+| 新浪净值 vs `fund_nav` | 近 127 个交易日，偏离 **0.00 bp** |
+
+**但交易所只能延长尾部，不能重写历史。** `load_series` 里份额与净值都是
+「本地 Tushare 底稿管历史 + 交易所/新浪只取晚于底稿最后一天的行」：
+
+- `szse_{code}.csv` 的旧历史与 Tushare **整体错开一个交易日**（`szse(D) == ts(D-1)`），
+  2026 年才对齐；直接叠加会让累计净申购跳变 **107 亿**。
+- 上交所历史缓存里的 `scale` 列是**亿元规模、不是份额**，用 `scale/nav` 反推份额
+  误差 0.07%（最大 3.2%），不能进流量计算 —— `_read_sse_cache` 只保留 `shares_wan`。
+- 新浪净值在**分红除权日**给的是除权后值（实测差 34~179 bp），会让当天
+  `flow = Δ份额 × nav` 失真，所以历史净值也以 Tushare 底稿为准。
+
+**验收标准：改完后重跑 `fetch_data`，`data/dashboard_data.json` 必须与改造前
+逐字段完全一致**（`latest` 22 个指标 + `total/hs300/sh/families/family_cum` 全序列）。

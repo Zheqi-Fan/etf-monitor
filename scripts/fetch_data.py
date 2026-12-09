@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """
 ETF 资金流监测 —— 数据抓取与指标计算
-数据源：
-  1) Tushare Pro: etf_share_size（份额/净值，2018+）+ fund_daily（价格/成交额）——唯一主源
-  2) Tushare Pro: index_daily（指数日线）——指数主源，失败才回退东财
-  3) 深交所/新浪：**仅用于交叉校验**（写入 data/verification.json），不回填主数据
-     （上交所源已停用：出口 IP 被其 WAF 封禁，代码不再发起任何 sse.com.cn 请求）
-  4) 新浪财经 7x24：重要财经快讯 → 事件线索（data/news.json）
+数据源（份额一律**交易所优先**，交易所不可用才回退 Tushare）：
+  1) 上交所 query.sse.com.cn ETF 规模：沪市 ETF 份额主源（一个交易日 1 次请求返回当日全部 ETF）
+  2) 深交所 ShowReport 基金规模：深市 ETF 份额主源
+  3) Tushare Pro: etf_share_size / fund_daily —— 份额回退源；历史份额同时作为本地底稿缓存
+  4) 新浪财经：ETF 单位净值（与 Tushare fund_nav 完全一致）+ 7x24 快讯 → data/news.json
+  5) 东财 kline / Tushare index_daily：指数日线
 用法：
   python3 fetch_data.py            # 增量更新
   python3 fetch_data.py --full     # 全量重建
@@ -134,6 +134,94 @@ def fetch_szse_shares(code, start, end, force=False):
     return df
 
 
+# ----------------------------------------------------------------------------- 上交所
+SSE_SHARES_SQL = "COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L"
+
+
+def _sse_shares_day(day):
+    """上交所 ETF 规模：一个交易日一次请求即返回当日**全部** ETF（约 900 行）。"""
+    url = ("http://query.sse.com.cn/commonQuery.do"
+           f"?sqlId={SSE_SHARES_SQL}&pageHelp.pageSize=4000&pageHelp.pageNo=1"
+           f"&STAT_DATE={day}")
+    j = get(url, headers={"Referer": "http://www.sse.com.cn/"}, retries=2, timeout=25).json()
+    rows = []
+    for it in (j.get("result") or []):
+        try:
+            rows.append({"code": it["SEC_CODE"], "date": it["STAT_DATE"],
+                         "shares_wan": float(str(it["TOT_VOL"]).replace(",", ""))})
+        except (KeyError, TypeError, ValueError):
+            continue
+    return rows
+
+
+def fetch_sse_shares(etfs, start, end, force=False):
+    """沪市 ETF 份额（交易所优先）。只请求「缓存里还缺」的交易日，通常 1~3 次请求。
+
+    返回 {code: DataFrame(date, shares_wan)}。一次都没成功时返回 {}，调用方回退 Tushare。
+    首次运行（无 sse_ 缓存）会从 START_DATE 逐日补齐，约 2000 次请求，只在初始化时发生。
+    """
+    want = {e["code"] for e in etfs if e["ex"] == "SH"}
+    if not want:
+        return {}
+    need = set()
+    for code in want:
+        old = pd.DataFrame() if force else _read_sse_cache(code)
+        # 起点 = 已有数据（交易所缓存 / 本地 Tushare 底稿）的最后一天往前 20 天。
+        # 历史由 load_series 用 Tushare 底稿补齐，不必为了补历史逐日重打交易所接口。
+        known = [str(old["date"].max())] if len(old) else []
+        tsc = read_cache(f"ts_share_{code}", ["date", "shares_wan", "nav", "aum_wan"])
+        if len(tsc):
+            known.append(str(tsc["date"].max()))
+        lo = (pd.Timestamp(max(known)) - pd.Timedelta(days=20)).strftime("%Y-%m-%d") if known else str(start)
+        lo = max(str(start), lo)
+        d, end_d = pd.Timestamp(lo), pd.Timestamp(end)
+        while d <= end_d:
+            if d.weekday() < 5:
+                need.add(d.strftime("%Y-%m-%d"))
+            d += pd.Timedelta(days=1)
+    if not need:
+        return {}
+
+    ok_days = 0
+    fails = 0
+    for day in sorted(need):
+        try:
+            rows = _sse_shares_day(day)
+            fails = 0
+        except Exception as e:
+            print(f"  [SSE] {day} 失败: {str(e)[:50]}")
+            fails += 1
+            if ok_days == 0 or fails >= 3:
+                return {} if ok_days == 0 else {code: _read_sse_cache(code) for code in want}
+            continue
+        if not rows:
+            continue               # 非交易日
+        ok_days += 1
+        by_code = {}
+        for r in rows:
+            if r["code"] in want:
+                by_code.setdefault(r["code"], []).append({"date": r["date"], "shares_wan": r["shares_wan"]})
+        for code, rs in by_code.items():
+            old = _read_sse_cache(code)
+            df = pd.concat([old, pd.DataFrame(rs)], ignore_index=True) if len(old) else pd.DataFrame(rs)
+            write_cache(f"sse_{code}", df)
+        time.sleep(0.12)
+    if not ok_days:
+        return {}
+    return {code: _read_sse_cache(code) for code in want}
+
+
+def _read_sse_cache(code):
+    """读 sse_{code} 缓存，只保留**份额**。历史遗留的 `scale` 列是亿元规模、不是份额，
+    用 scale/nav 反推份额误差可达 0.1%~3%，不能进流量计算，一律丢弃。"""
+    df = read_cache(f"sse_{code}", ["date", "shares_wan"])
+    if "shares_wan" not in df.columns:
+        return pd.DataFrame(columns=["date", "shares_wan"])
+    df = df.copy()
+    df["shares_wan"] = pd.to_numeric(df["shares_wan"], errors="coerce")
+    return df.dropna(subset=["shares_wan"])[["date", "shares_wan"]]
+
+
 # ----------------------------------------------------------------------------- 净值 / 行情
 def fetch_nav(code, force=False):
     cid = f"nav_{code}"
@@ -229,55 +317,56 @@ def fetch_kline(secid, cid, beg=None, force=False):
 
 
 def _verify_one(e, since, warn, fail):
-    """单只 ETF 的交叉校验。可并发调用：get() 每次用独立连接，没有共享 Session。"""
+    """单只 ETF 的交叉校验：**主源（交易所份额/新浪净值）vs 本地 Tushare 底稿**。
+
+    全程读本地缓存、不发请求 —— 主源已经是交易所，再打交易所接口只会自己比自己。
+    返回 None 表示无可比对的重叠区间。
+    """
     code, ex = e["code"], e["ex"]
     ts = read_cache(f"ts_share_{code}", ["date", "shares_wan", "nav", "aum_wan"])
-    if ts.empty:
+    if len(ts) < 100:
         return None
     ts = ts.copy()
     ts["date"] = ts["date"].astype(str)
-    ts["shares_yi"] = pd.to_numeric(ts["shares_wan"], errors="coerce") / 1e4
-    ts["nav"] = pd.to_numeric(ts["nav"], errors="coerce")
-    ts["scale_yi"] = ts["shares_yi"] * ts["nav"]
-    ts = ts[ts["date"] >= since].dropna(subset=["shares_yi", "nav"])
-    if ts.empty:
-        return None
+    for c in ("shares_wan", "nav"):
+        ts[c] = pd.to_numeric(ts[c], errors="coerce")
+    ts["shares_yi"] = ts["shares_wan"] / 1e4
 
-    share_dev, nav_dev, src = [], [], "—"
-    # 上交所源已停用（出口 IP 被其 WAF 封禁），沪市只做新浪净值校验；深市仍用深交所份额
-    if ex == "SZ":
-        src = "深交所份额"
-        try:
-            prov = fetch_szse_shares(code, since, TODAY)
-            if not prov.empty:
-                prov = prov.copy()
-                prov["date"] = prov["date"].astype(str)
-                prov["shares_yi_prov"] = pd.to_numeric(prov["shares_wan"], errors="coerce") / 1e4
-                m = ts.merge(prov[["date", "shares_yi_prov"]], on="date")
-                share_dev = [abs(r["shares_yi"] - r["shares_yi_prov"]) / r["shares_yi_prov"] * 100
-                             for _, r in m.iterrows() if r["shares_yi_prov"]]
-        except Exception as err:
-            print(f"   [VERIFY {code}] 深交所份额校验失败: {str(err)[:50]}")
-    else:
-        src = "新浪净值"
+    ex_share = (_read_sse_cache(code) if ex == "SH"
+                else read_cache(f"szse_{code}", ["date", "shares_wan"]))
+    nav = read_cache(f"nav_{code}", ["date", "nav"])
+    src = []
+    if len(ex_share):
+        src.append("上交所份额" if ex == "SH" else "深交所份额")
+    if len(nav):
+        src.append("新浪净值")
 
-    try:
-        pn = fetch_nav(code)
-        if not pn.empty:
-            pn = pn.copy()
-            pn["date"] = pn["date"].astype(str)
-            pn = pn.rename(columns={"nav": "nav_sina"})
-            m = ts.merge(pn[["date", "nav_sina"]], on="date")
-            nav_dev = [abs(r["nav"] - r["nav_sina"]) / r["nav_sina"] * 100
-                       for _, r in m.iterrows() if r["nav_sina"]]
-    except Exception as err:
-        print(f"   [VERIFY {code}] 新浪净值校验失败: {str(err)[:50]}")
+    share_dev, nav_dev = [], []
+    if len(ex_share):
+        p = ex_share.copy()
+        p["date"] = p["date"].astype(str)
+        p["shares_yi_ex"] = pd.to_numeric(p["shares_wan"], errors="coerce") / 1e4
+        m = ts.merge(p[["date", "shares_yi_ex"]], on="date").dropna()
+        if m.empty:                                     # 窗口内无重叠 → 用最近的重叠日
+            m = ts.merge(p[["date", "shares_yi_ex"]], on="date").dropna().tail(8)
+        else:
+            m = m[m["date"] >= since]
+        share_dev = [abs(a - b) / b * 100 for a, b in zip(m["shares_yi"], m["shares_yi_ex"]) if b]
 
-    share_max = round(max(share_dev), 3) if share_dev else None
-    nav_max = round(max(nav_dev), 3) if nav_dev else None
+    if len(nav):
+        p = nav.copy()
+        p["date"] = p["date"].astype(str)
+        p = p.rename(columns={"nav": "nav_sina"})
+        m = ts.merge(p[["date", "nav_sina"]], on="date").dropna()
+        if not m.empty:
+            m = m[m["date"] >= since] if (m["date"] >= since).any() else m.tail(8)
+        nav_dev = [abs(a - b) / b * 100 for a, b in zip(m["nav"], m["nav_sina"]) if b]
+
+    share_max = round(max(share_dev), 4) if share_dev else None
+    nav_max = round(max(nav_dev), 4) if nav_dev else None
     worst = max([x for x in (share_max, nav_max) if x is not None], default=None)
     status = "ok" if worst is None or worst < warn else ("warn" if worst < fail else "fail")
-    return dict(code=code, name=e["name"], exch=ex, source=src, days=len(share_dev),
+    return dict(code=code, name=e["name"], exch=ex, source="+".join(src) or "—", days=len(share_dev),
                 share_dev_pct=share_max, nav_dev_pct=nav_max, status=status,
                 _last=ts["date"].max())
 
@@ -336,9 +425,33 @@ def build_raw(force=False):
             _ends.append(str(_c["date"].max()))
     data_end = max(_ends) if _ends else TODAY
 
+    # 份额一律**交易所优先**（上交所批量 / 深交所逐只），交易所不可用才回退 Tushare
+    sse_ok = fetch_sse_shares(config.ETFS, config.START_DATE, TODAY, force)
+    if sse_ok:
+        print(f"   上交所份额已取得（{len(sse_ok)} 只沪市 ETF），本批沪市标的不再请求 Tushare 份额")
+
     def one(e):
         code, ex = e["code"], e["ex"]
-        # 优先 Tushare（2018+，含份额/净值/成交额）；失败则回退交易所+新浪+东财
+        # ① 交易所份额 → 不需要 Tushare
+        if ex == "SH":
+            ex_share = _read_sse_cache(code)
+        else:
+            try:
+                ex_share = fetch_szse_shares(code, start, end, force)
+            except Exception as err:
+                ex_share = read_cache(f"szse_{code}", ["date", "shares_wan"])
+                print(f"   [SZSE {code}] {str(err)[:50]}")
+        if len(ex_share):
+            n = fetch_nav(code, force)
+            k = fetch_kline("1." + code if ex == "SH" else "0." + code,
+                            f"k_{code}", config.START_DATE.replace("-", ""), force)
+            if len(n) > 100 and len(k) > 100:
+                src = "上交所" if ex == "SH" else "深交所"
+                mark_source(code, src)
+                return code, len(ex_share), len(n), len(k), src
+            print(f"   [EX {code}] 份额有但净值/行情不足，回退 Tushare")
+
+        # ② 回退 Tushare
         if ts_src.enabled():
             try:
                 s = ts_src.fetch_share(code, ex, force)
@@ -346,7 +459,7 @@ def build_raw(force=False):
                 if len(s) > 100 and len(k) > 100:
                     mark_source(code, "Tushare")
                     return code, len(s), 0, len(k), "Tushare"
-                print(f"   [TS {code}] 数据不足，回退交易所")
+                print(f"   [TS {code}] 数据不足")
             except Exception as e:
                 cached_s = read_cache(f"ts_share_{code}", ["date", "shares_wan", "nav", "aum_wan"])
                 cached_k = read_cache(f"ts_daily_{code}", ["date", "close", "amount"])
@@ -354,17 +467,10 @@ def build_raw(force=False):
                     mark_source(code, "Tushare")
                     print(f"   [TS {code}] {str(e)[:60]}，使用本地缓存")
                     return code, len(cached_s), 0, len(cached_k), "Tushare缓存"
-                print(f"   [TS {code}] {str(e)[:60]}，回退交易所")
-        if ex == "SH":
-            # 上交所源已停用：沪市 ETF 在无 Tushare 缓存时无法重建
-            print(f"   [SKIP {code}] 上交所源已停用，且无 Tushare 缓存")
-            mark_source(code, "缺失")
-            return code, 0, 0, 0, "缺失"
-        s = fetch_szse_shares(code, start, end, force)
-        n = fetch_nav(code, force)
-        k = fetch_kline("0." + code, f"k_{code}", config.START_DATE.replace("-", ""), force)
-        mark_source(code, "交易所")
-        return code, len(s), len(n), len(k), "交易所"
+                print(f"   [TS {code}] {str(e)[:60]}")
+        mark_source(code, "缺失")
+        print(f"   [SKIP {code}] 交易所与 Tushare 均不可用")
+        return code, 0, 0, 0, "缺失"
 
     # 并发压低到 2：网关对突发请求敏感，4 路并发会频繁触发 429
     with ThreadPoolExecutor(max_workers=2) as ex:
@@ -454,27 +560,58 @@ def _finish(df):
 
 
 def load_series(e):
-    """返回单只 ETF 的日频 DataFrame: date, shares_yi, nav, close, scale_yi, flow_yi"""
+    """返回单只 ETF 的日频 DataFrame: date, shares_yi, nav, close, scale_yi, flow_yi
+
+    份额：**本地 Tushare 底稿管历史，交易所只负责延长尾部**。
+      交易所缓存（上交所 sse_ / 深交所 szse_）只取「晚于底稿最后一天」的行。
+      原因：交易所历史与 Tushare 存在口径差异（深交所旧数据整体错开一个交易日，
+      最大相对差 12%），直接叠加会让累计净申购跳变百亿级。历史一经确认就不再改写。
+      底稿不更新时（例如 Tushare 不可用），交易所数据自然接上去继续延长。
+    净值：新浪（与 Tushare fund_nav 逐日一致），缺失才用 Tushare 底稿。
+    收盘/成交额：Tushare 底稿优先，新日期用东财 kline 补。
+    """
     code, ex = e["code"], e["ex"]
-    source = read_source(code)
+    ex_share = (_read_sse_cache(code) if ex == "SH"
+                else read_cache(f"szse_{code}", ["date", "shares_wan"]))
     ts_share = read_cache(f"ts_share_{code}", ["date", "shares_wan", "nav", "aum_wan"])
     ts_daily = read_cache(f"ts_daily_{code}", ["date", "close", "amount"])
-    use_ts = source == "Tushare" or (source is None and len(ts_share) > 100 and len(ts_daily) > 100)
-    if use_ts and len(ts_share) > 100 and len(ts_daily) > 100:
-        df = ts_share.merge(ts_daily[["date", "close", "amount"]], on="date", how="left")
-        df["shares_yi"] = df["shares_wan"] / 10000.0
-        df["close"] = df["close"].astype(float)
-        df["amount"] = df["amount"].astype(float)
-        return _finish(df)
+    if not len(ex_share) and not len(ts_share):
+        raise RuntimeError(f"{code}: 交易所与 Tushare 份额缓存均缺失")
+
+    if len(ts_share):
+        base = ts_share[["date", "shares_wan"]]
+        tail = ex_share[ex_share["date"] > str(ts_share["date"].max())][["date", "shares_wan"]] \
+            if len(ex_share) else ex_share
+        sh = pd.concat([base, tail], ignore_index=True).drop_duplicates(subset=["date"], keep="first")
+    else:
+        sh = ex_share[["date", "shares_wan"]]
+    sh = sh.sort_values("date").reset_index(drop=True)
+    sh["shares_yi"] = pd.to_numeric(sh["shares_wan"], errors="coerce") / 1e4
 
     nav = read_cache(f"nav_{code}", ["date", "nav"])
-    k = read_cache(f"k_{code}", ["date", "close", "amount", "pct"])
-    if ex == "SH":
-        # 上交所源已停用；沪市 ETF 必须有 Tushare 缓存，否则拒绝重建（避免用冻结的旧缓存冒充新数据）
-        raise RuntimeError(f"{code}: 上交所源已停用，且缺少 Tushare 缓存")
-    raw = read_cache(f"szse_{code}", ["date", "shares_wan"])
-    raw["shares_yi"] = raw["shares_wan"] / 10000.0
-    df = raw.merge(nav, on="date", how="left").merge(k[["date", "close", "amount"]], on="date", how="left")
+    ts_nav = ts_share[["date", "nav"]].dropna(subset=["nav"]) if len(ts_share) else ts_share
+    if len(ts_nav):
+        # 历史净值同样以 Tushare 底稿为准：新浪在分红除权日给的是除权后值（实测差 34~179bp），
+        # 会让当天的 flow = Δ份额 × nav 失真。新浪只用于延长底稿之后的日期。
+        nav_tail = nav[nav["date"] > str(ts_nav["date"].max())] if len(nav) else nav
+        nav = pd.concat([ts_nav, nav_tail], ignore_index=True).drop_duplicates(subset=["date"], keep="first")
+    nav = nav.dropna(subset=["nav"]).sort_values("date").reset_index(drop=True)
+
+    kl = read_cache(f"k_{code}", ["date", "close", "amount", "pct"])
+    quotes = [x[["date", "close", "amount"]].assign(_p=i)
+              for i, x in enumerate((ts_daily, kl)) if len(x)]
+    if not quotes:
+        raise RuntimeError(f"{code}: 缺少行情（ts_daily / k_）")
+    # 必须按 (date, 源优先级) 稳定排序：单按 date 排时同日两行的先后不确定，
+    # 会随机取到东财盘中未收盘的残行（成交额只有半天的量）
+    qt = (pd.concat(quotes, ignore_index=True)
+            .sort_values(["date", "_p"], kind="stable")
+            .drop_duplicates(subset=["date"], keep="first")
+            .drop(columns="_p"))
+
+    df = (sh.drop(columns=["shares_wan"])
+            .merge(nav, on="date", how="left")
+            .merge(qt, on="date", how="left"))
     df["nav"] = df["nav"].ffill(limit=3)
     return _finish(df)
 

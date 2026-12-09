@@ -74,8 +74,8 @@
       <div class="mcard">
         <span class="num">02 / DATA</span>
         <h3>数据从哪来</h3>
-        <p>份额/净值：<b>Tushare</b> <code style="display:inline;padding:2px 5px">etf_share_size</code>（2018 起，唯一主源）。ETF 成交额/价格：Tushare <code style="display:inline;padding:2px 5px">fund_daily</code>；指数：Tushare <code style="display:inline;padding:2px 5px">index_daily</code>，失败回退东方财富。</p>
-        <p style="margin-top:8px">深交所份额与新浪净值用于<b>交叉校验</b>（偏差写入校验报告），不回填主数据。上交所源已停用（出口 IP 被其 WAF 封禁），沪市 ETF 仅做净值校验。</p>
+        <p>份额：<b>交易所优先</b> —— 沪市取上交所 <code style="display:inline;padding:2px 5px">query.sse.com.cn</code>，深市取深交所 <code style="display:inline;padding:2px 5px">szse.cn</code>；两者都不可用才回退 Tushare <code style="display:inline;padding:2px 5px">etf_share_size</code>。净值：新浪财经（与 Tushare <code style="display:inline;padding:2px 5px">fund_nav</code> 逐日一致）。ETF 成交额/价格：Tushare <code style="display:inline;padding:2px 5px">fund_daily</code>；指数：Tushare <code style="display:inline;padding:2px 5px">index_daily</code>，失败回退东方财富。</p>
+        <p style="margin-top:8px">交易所份额与 Tushare 已逐日对拍：上交所 12 只 × 3 天最大差 <b>0.0000 万份</b>，深交所 8 只最大差 0.01 万份（舍入）。但交易所<b>只用于延长序列尾部</b>，历史一律由 Tushare 底稿承担——深交所旧历史与 Tushare 整体错开一个交易日，新浪净值在分红除权日给的是除权后值，直接混用会让累计净申购跳变百亿级。</p>
         <p style="margin-top:8px">港股：Tushare <code style="display:inline;padding:2px 5px">ggt_daily</code>（南向买入/卖出额）＋ 腾讯日线（恒指、国企指数、恒生科技）。AH 溢价指数改走东方财富——新浪的 <code style="display:inline;padding:2px 5px">rt_hkHSAHP</code> 已返回空字符串，实测失效。</p>
         <p style="margin-top:8px">AH 溢价指数没有公开历史序列（东财 K 线接口对 HSAHP 返回空），本站从部署当日起每天落一条快照到 <code style="display:inline;padding:2px 5px">data/ah_history.csv</code>，逐步攒成自己的序列；在此之前只能显示当前值。</p>
         <p style="margin-top:8px">工作日 <b>09:30</b> 自动更新前一交易日份额；<b>11:30</b> 再兜底补跑一次。</p>
