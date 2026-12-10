@@ -1,7 +1,31 @@
 {
- "generated_at": "2026-12-09 11:02",
+ "generated_at": "2026-12-10 09:30",
  "min_score": 6,
  "items": [
+  {
+   "date": "2026-12-10",
+   "time": "09:26",
+   "title": "ETF开盘：科创50ETF领涨3.35%，信息安全ETF领跌1.29%",
+   "url": "https://finance.sina.cn/7x24/2026-12-10/detail-inkcqzns9776700.d.html",
+   "tags": [
+    "宽基ETF"
+   ],
+   "score": 6,
+   "source": "新浪财经"
+  },
+  {
+   "date": "2026-12-10",
+   "time": "08:14",
+   "title": "昨日ETF资金整体净流入6.65亿元",
+   "url": "https://finance.sina.cn/7x24/2026-12-10/detail-inkcqznr3721247.d.html",
+   "tags": [
+    "核心池",
+    "宽基ETF",
+    "申赎"
+   ],
+   "score": 21,
+   "source": "新浪财经"
+  },
   {
    "date": "2026-12-09",
    "time": "09:28",
